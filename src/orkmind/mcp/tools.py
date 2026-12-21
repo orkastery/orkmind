@@ -8,7 +8,6 @@ async def orkmind_brain(request):
     from orkmind.cli.company_brain import service_request
     return service_request(request)
 
-import asyncio
 from typing import Any, Optional
 
 from orkmind.core.models import MemoryEntry
@@ -216,10 +215,13 @@ async def orkmind_team_memory_list(
     team_id: str,
     importance: Optional[list[str]] = None,
 ) -> dict[str, Any]:
-    """RM-121 F1 (orkastery): the team memories by importance, with the catalog the records point to.
+    """RM-121 F1 (orkastery): the team memories by importance, with the catalog they cite.
 
-    `store` is a `TeamMemoryStore`. The caller decides who may read the team; this function grants nothing.
+    `store` is a `TeamMemoryStore`. The caller decides who may read the team;
+    this function grants nothing.
     """
+    import asyncio
+
     from orkmind.core.team_memory import IMPORTANCES
 
     if importance is not None and (

@@ -42,7 +42,8 @@ def _build_tools() -> list[Tool]:
         Tool(
             name="orkmind_team_memory_list",
             description=(
-                "RM-121: the team memories of a team in the configured tenant, filtered by importance "
+                "RM-121: the team memories of a team in the configured tenant, "
+                "filtered by importance "
                 "(low, medium, important, mandatory), with the catalog the records point to."
             ),
             inputSchema={
@@ -346,7 +347,11 @@ async def _team_memory_list(arguments: dict[str, Any]) -> dict[str, Any]:
 
     from orkmind.store.team_memory import TeamMemoryStore
 
-    if not isinstance(arguments, dict) or set(arguments) - {"team_id", "importance"} or "team_id" not in arguments:
+    if (
+        not isinstance(arguments, dict)
+        or set(arguments) - {"team_id", "importance"}
+        or "team_id" not in arguments
+    ):
         raise ValueError("memory.query.invalid")
     tenant = os.environ.get("ORKMIND_TEAM_TENANT", "")
     if not tenant:
