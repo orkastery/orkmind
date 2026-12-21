@@ -52,13 +52,16 @@ class TeamMemoryStore:
         content_hash = digest(valid)
         with self.connection.transaction():
             row = self.connection.execute(
-                'SELECT content_hash FROM team_memory_records WHERE tenant_id=%s AND id=%s FOR UPDATE',
+                'SELECT content_hash, team_id FROM team_memory_records WHERE tenant_id=%s AND id=%s FOR UPDATE',
                 (valid['tenant_id'], valid['id'])).fetchone()
+            # A record belongs to one team: another team never takes it over by reusing the id.
+            if row and row['team_id'] != valid['team_id']:
+                raise ValueError('memory.record.team-conflict')
             if row and row['content_hash'] == content_hash:
                 return 'igual'
             self.connection.execute(
                 'INSERT INTO team_memory_records (tenant_id, id, team_id, importance, record, content_hash) '
-                'VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (tenant_id, id) DO UPDATE SET team_id=EXCLUDED.team_id, '
+                'VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (tenant_id, id) DO UPDATE SET '
                 'importance=EXCLUDED.importance, record=EXCLUDED.record, content_hash=EXCLUDED.content_hash, '
                 'updated_at=now()',
                 (valid['tenant_id'], valid['id'], valid['team_id'], valid['importance'], Jsonb(valid), content_hash))

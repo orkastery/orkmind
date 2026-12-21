@@ -84,3 +84,15 @@ def test_list_filters_importance_and_team(store):
     assert store.list_records(RECORD['tenant_id'], 'team-outro') == []
     with pytest.raises(ValueError, match='^memory.query.importance-invalid$'):
         store.list_records(RECORD['tenant_id'], RECORD['team_id'], ['critical'])
+
+
+def test_record_id_of_another_team_is_not_overwritten(store):
+    team = next(i for i in CATALOG if i['kind'] == 'team')
+    other = {**team, 'id': 'team-other', 'title': 'Other team'}
+    store.put_catalog(CATALOG + [other])
+    assert store.put_record(RECORD) == 'criado'
+    with pytest.raises(ValueError, match='^memory.record.team-conflict$'):
+        store.put_record(_record(team_id='team-other', content='Taken over.'))
+    kept = store.list_records(RECORD['tenant_id'], RECORD['team_id'])
+    assert kept == [RECORD]
+    assert store.list_records(RECORD['tenant_id'], 'team-other') == []
