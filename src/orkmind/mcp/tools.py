@@ -207,3 +207,34 @@ def _entry_to_dict(entry: MemoryEntry) -> dict[str, Any]:
     if entry.expires_at:
         data["expires_at"] = entry.expires_at.isoformat()
     return data
+
+
+async def orkmind_team_memory_list(
+    store: Any,
+    tenant_id: str,
+    team_id: str,
+    importance: Optional[list[str]] = None,
+) -> dict[str, Any]:
+    """RM-121 F1 (orkastery): the team memories by importance, with the catalog they cite.
+
+    `store` is a `TeamMemoryStore`. The caller decides who may read the team;
+    this function grants nothing.
+    """
+    import asyncio
+
+    from orkmind.core.team_memory import IMPORTANCES
+
+    if importance is not None and (
+        not isinstance(importance, list)
+        or not all(isinstance(i, str) and i in IMPORTANCES for i in importance)
+    ):
+        raise ValueError("memory.query.importance-invalid")
+    catalog = await asyncio.to_thread(store.list_catalog, tenant_id)
+    records = await asyncio.to_thread(store.list_records, tenant_id, team_id, importance)
+    return {
+        "schema": "orkmind.team-memory-list/v1",
+        "tenant_id": tenant_id,
+        "team_id": team_id,
+        "catalog": catalog,
+        "records": records,
+    }

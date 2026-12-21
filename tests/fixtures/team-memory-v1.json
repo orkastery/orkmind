@@ -1,0 +1,1581 @@
+{
+  "schema": "orkmind.team-memory/v1",
+  "catalog": [
+    {
+      "schema": "orkmind.team-memory-catalog-item/v1",
+      "tenant_id": "synthetic",
+      "id": "prod-example",
+      "kind": "system",
+      "title": "Example product"
+    },
+    {
+      "schema": "orkmind.team-memory-catalog-item/v1",
+      "tenant_id": "synthetic",
+      "id": "plat-example",
+      "kind": "platform",
+      "title": "Example platform"
+    },
+    {
+      "schema": "orkmind.team-memory-catalog-item/v1",
+      "tenant_id": "synthetic",
+      "id": "comp-example",
+      "kind": "component",
+      "title": "Example component"
+    },
+    {
+      "schema": "orkmind.team-memory-catalog-item/v1",
+      "tenant_id": "synthetic",
+      "id": "env-example",
+      "kind": "environment",
+      "title": "Example environment"
+    },
+    {
+      "schema": "orkmind.team-memory-catalog-item/v1",
+      "tenant_id": "synthetic",
+      "id": "team-example",
+      "kind": "team",
+      "title": "Example team"
+    }
+  ],
+  "cases": [
+    {
+      "name": "complete record",
+      "valid": true,
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "importance low",
+      "valid": true,
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "low",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "importance medium",
+      "valid": true,
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "medium",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "importance mandatory",
+      "valid": true,
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "mandatory",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "author maintainer",
+      "valid": true,
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "maintainer"
+        }
+      }
+    },
+    {
+      "name": "author architect",
+      "valid": true,
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "architect"
+        }
+      }
+    },
+    {
+      "name": "author leadership",
+      "valid": true,
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "leadership"
+        }
+      }
+    },
+    {
+      "name": "single layer tag",
+      "valid": true,
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "team as context",
+      "valid": true,
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "team",
+          "id": "team-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "same layer with two contexts",
+      "valid": true,
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          },
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "system",
+              "id": "prod-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "importance missing",
+      "valid": false,
+      "reason": "memory.record.importance-missing",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "importance null",
+      "valid": false,
+      "reason": "memory.record.importance-missing",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": null,
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "importance critical",
+      "valid": false,
+      "reason": "memory.record.importance-invalid",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "critical",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "importance critico",
+      "valid": false,
+      "reason": "memory.record.importance-invalid",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "crítico",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "importance high from local memory",
+      "valid": false,
+      "reason": "memory.record.importance-invalid",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "high",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "context missing",
+      "valid": false,
+      "reason": "memory.record.context-missing",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "context null",
+      "valid": false,
+      "reason": "memory.record.context-missing",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": null,
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "context not in catalog",
+      "valid": false,
+      "reason": "memory.record.context-not-in-catalog",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-other"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "context with kind of another item",
+      "valid": false,
+      "reason": "memory.record.context-not-in-catalog",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "platform",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "context kind outside catalog",
+      "valid": false,
+      "reason": "memory.record.invalid",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "project",
+          "id": "proj-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "layer tags missing",
+      "valid": false,
+      "reason": "memory.record.layer-tag-missing",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "layer tags empty",
+      "valid": false,
+      "reason": "memory.record.layer-tag-missing",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "layer tag without context",
+      "valid": false,
+      "reason": "memory.record.layer-tag-context-missing",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering"
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "layer tag outside the three layers",
+      "valid": false,
+      "reason": "memory.record.invalid",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "product",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "layer tag context not in catalog",
+      "valid": false,
+      "reason": "memory.record.layer-tag-context-not-in-catalog",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-other"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "layer tag repeated",
+      "valid": false,
+      "reason": "memory.record.layer-tag-duplicate",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          },
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "author profile unknown",
+      "valid": false,
+      "reason": "memory.record.author-profile-invalid",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "owner"
+        }
+      }
+    },
+    {
+      "name": "author reader cannot write",
+      "valid": false,
+      "reason": "memory.record.author-cannot-write",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "reader"
+        }
+      }
+    },
+    {
+      "name": "author missing",
+      "valid": false,
+      "reason": "memory.record.invalid",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example"
+      }
+    },
+    {
+      "name": "team not in catalog",
+      "valid": false,
+      "reason": "memory.record.team-not-in-catalog",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-other",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "team pointing to a product",
+      "valid": false,
+      "reason": "memory.record.team-not-in-catalog",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "prod-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "tenant mismatch",
+      "valid": false,
+      "reason": "memory.record.tenant-mismatch",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "other-tenant",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "unknown field",
+      "valid": false,
+      "reason": "memory.record.invalid",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        },
+        "priority": "high"
+      }
+    },
+    {
+      "name": "blank title",
+      "valid": false,
+      "reason": "memory.record.invalid",
+      "value": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "   ",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    },
+    {
+      "name": "wrong schema",
+      "valid": false,
+      "reason": "memory.record.invalid",
+      "value": {
+        "schema": "orkmind.team-memory-record/v2",
+        "tenant_id": "synthetic",
+        "id": "mem-example",
+        "title": "Example decision",
+        "content": "The example component reads the example platform configuration at start.",
+        "importance": "important",
+        "context": {
+          "kind": "system",
+          "id": "prod-example"
+        },
+        "layer_tags": [
+          {
+            "layer": "architecture",
+            "context": {
+              "kind": "platform",
+              "id": "plat-example"
+            }
+          },
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "component",
+              "id": "comp-example"
+            }
+          },
+          {
+            "layer": "factory",
+            "context": {
+              "kind": "environment",
+              "id": "env-example"
+            }
+          }
+        ],
+        "team_id": "team-example",
+        "author": {
+          "person_id": "person-example",
+          "machine_id": "machine-example",
+          "profile": "builder"
+        }
+      }
+    }
+  ]
+}
