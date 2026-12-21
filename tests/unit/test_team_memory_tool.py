@@ -51,8 +51,25 @@ async def test_list_refuses_unknown_importance(bad):
         await orkmind_team_memory_list(FakeStore(), 'synthetic', RECORD['team_id'], bad)
 
 
-def test_tool_registered_in_stdio_server():
+def test_tool_registered_in_stdio_server_without_tenant_argument():
     from orkmind.mcp.server import _build_tools
     tool = next(t for t in _build_tools() if t.name == 'orkmind_team_memory_list')
-    assert tool.input_schema['required'] == ['tenant_id', 'team_id']
+    assert tool.input_schema['required'] == ['team_id']
+    assert 'tenant_id' not in tool.input_schema['properties']
     assert tool.input_schema['additionalProperties'] is False
+
+
+@pytest.mark.asyncio
+async def test_stdio_tenant_comes_from_configuration_not_from_arguments(monkeypatch):
+    from orkmind.mcp import server
+    monkeypatch.setenv('ORKMIND_TEAM_TENANT', 'synthetic')
+    with pytest.raises(ValueError, match='^memory.query.invalid$'):
+        await server._team_memory_list({'team_id': 'team-example', 'tenant_id': 'other'})
+
+
+@pytest.mark.asyncio
+async def test_stdio_without_tenant_configuration_is_refused(monkeypatch):
+    from orkmind.mcp import server
+    monkeypatch.delenv('ORKMIND_TEAM_TENANT', raising=False)
+    with pytest.raises(ValueError, match='^memory.configuration.missing$'):
+        await server._team_memory_list({'team_id': 'team-example'})

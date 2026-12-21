@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`criado`, `atualizado`, `igual`), valida cada registro contra o catálogo gravado e recusa com
   `memory.record.team-conflict` o id que já pertence a outro time. A tool MCP
   `orkmind_team_memory_list` devolve `orkmind.team-memory-list/v1`: as memórias de um time por
-  importância, obrigatórias primeiro, com o catálogo que elas citam.
+  importância, obrigatórias primeiro, com o catálogo que elas citam. No servidor stdio o tenant vem
+  de `ORKMIND_TEAM_TENANT`, nunca do argumento da tool.
 - **Company Brain, modo `context` da seleção**: a seleção com `mode: context` deixa de responder
   `brain.selection.context-unsupported` e devolve o pacote de contexto citável
   `orkmind.company-brain-context/v1`: os ids pedidos e os pais que a concessão deixa ver, cada um

@@ -42,15 +42,14 @@ def _build_tools() -> list[Tool]:
         Tool(
             name="orkmind_team_memory_list",
             description=(
-                "RM-121: the team memories of a tenant and team, filtered by importance "
+                "RM-121: the team memories of a team in the configured tenant, filtered by importance "
                 "(low, medium, important, mandatory), with the catalog the records point to."
             ),
             inputSchema={
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["tenant_id", "team_id"],
+                "required": ["team_id"],
                 "properties": {
-                    "tenant_id": {"type": "string"},
                     "team_id": {"type": "string"},
                     "importance": {
                         "type": "array",
@@ -335,14 +334,27 @@ async def _call_tool_handler(
 
 
 async def _team_memory_list(arguments: dict[str, Any]) -> dict[str, Any]:
-    """Opens the team store on the configured database for one call (stdio is single user)."""
+    """Opens the team store on the configured database for one call.
+
+    The tenant is bound by configuration (ORKMIND_TEAM_TENANT), never by a tool argument, as in
+    `orkmind_brain`. Team membership is enforced by the team instance that serves the team over the
+    network; here the database login is the authority.
+    """
+    import os
+
     import psycopg
 
     from orkmind.store.team_memory import TeamMemoryStore
 
+    if not isinstance(arguments, dict) or set(arguments) - {"team_id", "importance"} or "team_id" not in arguments:
+        raise ValueError("memory.query.invalid")
+    tenant = os.environ.get("ORKMIND_TEAM_TENANT", "")
+    if not tenant:
+        raise ValueError("memory.configuration.missing")
     config = load_config()
-    with psycopg.connect(config.database_url, autocommit=True) as conn:
-        return await orkmind_team_memory_list(TeamMemoryStore(conn), **arguments)
+    with psycopg.connect(config.database_url, autocommit=True, connect_timeout=3) as conn:
+        return await orkmind_team_memory_list(
+            TeamMemoryStore(conn), tenant, arguments["team_id"], arguments.get("importance"))
 
 
 async def run_server() -> None:
