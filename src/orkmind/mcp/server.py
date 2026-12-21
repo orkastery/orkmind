@@ -28,6 +28,7 @@ from orkmind.mcp.tools import (
     orkmind_list,
     orkmind_query,
     orkmind_stats,
+    orkmind_team_memory_list,
     orkmind_update,
 )
 from orkmind.store.factory import create_embedder, create_store
@@ -38,6 +39,26 @@ logger = logging.getLogger(__name__)
 def _build_tools() -> list[Tool]:
     """Retorna a lista das 9 tools expostas pelo servidor."""
     return [
+        Tool(
+            name="orkmind_team_memory_list",
+            description=(
+                "RM-121: the team memories of a tenant and team, filtered by importance "
+                "(low, medium, important, mandatory), with the catalog the records point to."
+            ),
+            inputSchema={
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["tenant_id", "team_id"],
+                "properties": {
+                    "tenant_id": {"type": "string"},
+                    "team_id": {"type": "string"},
+                    "importance": {
+                        "type": "array",
+                        "items": {"enum": ["low", "medium", "important", "mandatory"]},
+                    },
+                },
+            },
+        ),
         Tool(name='orkmind_brain', description='Versioned exact Company Brain API; authenticated human context required for interactive reading.',
              inputSchema={'type':'object','required':['request'],'additionalProperties':False,'properties':{'request':{'type':'object'}}}),
         Tool(
@@ -303,11 +324,25 @@ async def _call_tool_handler(
         args=params.arguments or {}
         result = await orkmind_brain(args.get('request')) if set(args)=={'request'} else {'state':'conflict','error':'brain.api.invalid'}
         return CallToolResult(content=[TextContent(type='text',text=json.dumps(result))])
+    if params.name == "orkmind_team_memory_list":
+        result = await _team_memory_list(params.arguments or {})
+        return CallToolResult(content=[TextContent(type="text", text=json.dumps(result))])
     assert _layer is not None, "SemanticLayer nao inicializado"
     result = await _handle_tool(_layer, params.name, params.arguments or {})
     return CallToolResult(
         content=[TextContent(type="text", text=json.dumps(result, default=str))]
     )
+
+
+async def _team_memory_list(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Opens the team store on the configured database for one call (stdio is single user)."""
+    import psycopg
+
+    from orkmind.store.team_memory import TeamMemoryStore
+
+    config = load_config()
+    with psycopg.connect(config.database_url, autocommit=True) as conn:
+        return await orkmind_team_memory_list(TeamMemoryStore(conn), **arguments)
 
 
 async def run_server() -> None:

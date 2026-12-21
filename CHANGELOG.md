@@ -7,8 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-21
+
 ### Added
 
+- **Memória do time (RM-121 F1 do orkastery)**: o contrato `orkmind.team-memory/v1` em
+  `src/orkmind/contracts/team-memory.v1.json`, gerado pelos modelos Pydantic de
+  `orkmind.core.team_memory` (registro e item do catálogo: Sistema/Produto, Plataforma, Componente,
+  Ambiente e Time). `validate_record` faz as 16 recusas do `ork`, na mesma ordem, com o motivo
+  tipado `memory.record.*` ou `memory.catalog.*`; o corpus `tests/fixtures/team-memory-v1.json` é o
+  do `ork`, byte a byte. `TeamMemoryStore` guarda catálogo e registros no PostgreSQL, idempotente
+  (`criado`, `atualizado`, `igual`), valida cada registro contra o catálogo gravado e recusa com
+  `memory.record.team-conflict` o id que já pertence a outro time. A tool MCP
+  `orkmind_team_memory_list` devolve `orkmind.team-memory-list/v1`: as memórias de um time por
+  importância, obrigatórias primeiro, com o catálogo que elas citam.
 - **Company Brain, modo `context` da seleção**: a seleção com `mode: context` deixa de responder
   `brain.selection.context-unsupported` e devolve o pacote de contexto citável
   `orkmind.company-brain-context/v1`: os ids pedidos e os pais que a concessão deixa ver, cada um
