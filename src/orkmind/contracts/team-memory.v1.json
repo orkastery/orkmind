@@ -1,0 +1,236 @@
+{
+  "$defs": {
+    "Author": {
+      "additionalProperties": false,
+      "properties": {
+        "person_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Person Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "profile": {
+          "enum": [
+            "reader",
+            "builder",
+            "maintainer",
+            "architect",
+            "leadership"
+          ],
+          "title": "Profile",
+          "type": "string"
+        }
+      },
+      "required": [
+        "person_id",
+        "machine_id",
+        "profile"
+      ],
+      "title": "Author",
+      "type": "object"
+    },
+    "CatalogItem": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "orkmind.team-memory-catalog-item/v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "tenant_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "system",
+            "platform",
+            "component",
+            "environment",
+            "team"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "tenant_id",
+        "id",
+        "kind",
+        "title"
+      ],
+      "title": "CatalogItem",
+      "type": "object"
+    },
+    "CatalogRef": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "system",
+            "platform",
+            "component",
+            "environment",
+            "team"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "CatalogRef",
+      "type": "object"
+    },
+    "LayerTag": {
+      "additionalProperties": false,
+      "properties": {
+        "layer": {
+          "enum": [
+            "architecture",
+            "engineering",
+            "factory"
+          ],
+          "title": "Layer",
+          "type": "string"
+        },
+        "context": {
+          "$ref": "#/$defs/CatalogRef"
+        }
+      },
+      "required": [
+        "layer",
+        "context"
+      ],
+      "title": "LayerTag",
+      "type": "object"
+    },
+    "Record": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "orkmind.team-memory-record/v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "tenant_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "content": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "title": "Content",
+          "type": "string"
+        },
+        "importance": {
+          "enum": [
+            "low",
+            "medium",
+            "important",
+            "mandatory"
+          ],
+          "title": "Importance",
+          "type": "string"
+        },
+        "context": {
+          "$ref": "#/$defs/CatalogRef"
+        },
+        "layer_tags": {
+          "items": {
+            "$ref": "#/$defs/LayerTag"
+          },
+          "maxItems": 30,
+          "minItems": 1,
+          "title": "Layer Tags",
+          "type": "array"
+        },
+        "team_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Team Id",
+          "type": "string"
+        },
+        "author": {
+          "$ref": "#/$defs/Author"
+        }
+      },
+      "required": [
+        "schema",
+        "tenant_id",
+        "id",
+        "title",
+        "content",
+        "importance",
+        "context",
+        "layer_tags",
+        "team_id",
+        "author"
+      ],
+      "title": "Record",
+      "type": "object"
+    }
+  },
+  "$id": "orkmind.team-memory/v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Record"
+    },
+    {
+      "$ref": "#/$defs/CatalogItem"
+    }
+  ],
+  "x-semantic-validation": "team_memory.semantic and validate_record; RM-121 F1"
+}
