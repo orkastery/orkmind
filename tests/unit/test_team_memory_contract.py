@@ -8,7 +8,14 @@ from pathlib import Path
 import pytest
 
 from orkmind.core.team_memory import (
-    CATALOG_ADAPTER, IMPORTANCES, KINDS, LAYERS, PROFILES, RECORD_ADAPTER, contract_schema, validate_catalog,
+    CATALOG_ADAPTER,
+    IMPORTANCES,
+    KINDS,
+    LAYERS,
+    PROFILES,
+    RECORD_ADAPTER,
+    contract_schema,
+    validate_catalog,
     validate_record,
 )
 
