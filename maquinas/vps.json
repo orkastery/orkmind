@@ -4,7 +4,7 @@
   "por": "Julio Pessoa",
   "projeto": "orkmind",
   "versaoOrk": "0.6.28",
-  "publicadoEm": "2026-12-22T21:46:24.776Z",
+  "publicadoEm": "2026-12-22T23:16:36.807Z",
   "threads": [
     {
       "id": "okm-rm121f2",
@@ -14,7 +14,7 @@
       "status": "aberta",
       "roadmap": null,
       "branch": "ork/okm-rm121f2-full",
-      "atualizadaEm": "2026-12-22T21:46:24.254Z",
+      "atualizadaEm": "2026-12-22T23:16:36.386Z",
       "entregue": null,
       "esperaVoce": false,
       "pergunta": null,
@@ -23,9 +23,9 @@
       "modelo": "opus",
       "esforco": "high",
       "sessao": {
-        "viva": true,
-        "desdeEm": null,
-        "motivo": null
+        "viva": false,
+        "desdeEm": "2026-12-22T23:16:36.720Z",
+        "motivo": "sessão d813f37f sem processo (fantasma)"
       }
     }
   ]
