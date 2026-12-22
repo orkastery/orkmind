@@ -1,8 +1,9 @@
-"""Team memory access (RM-121 F2 of orkastery): who may read a team's memories.
+"""Team memory access (RM-121 F2 of orkastery): who may read a team's memories and the index.
 
-The same rules serve the PostgreSQL instance and the in-memory one used by the tests. The
-person comes from the login of the connection, never from an argument, and only a person with
-an active membership in the team reads its catalog and records.
+The same rules serve the PostgreSQL instances and the in-memory ones used by the tests. The
+person comes from the login of the connection, never from an argument. Only a person with an
+active membership in the team reads its catalog and records. Any active person of the
+Organization instance reads the index, which has no content.
 """
 
 from __future__ import annotations
@@ -46,6 +47,20 @@ class TeamInstance(DeclaredInstance, Protocol):
 
     def get_record(self, tenant_id: str, team_id: str, record_id: str) -> dict[str, Any] | None:
         """The record with this id in this team, or None."""
+
+
+class OrganizationInstance(DeclaredInstance, Protocol):
+    """An Organization instance seen through one connection."""
+
+    def active_person(self) -> str | None:
+        """The active person bound to the login of the connection."""
+
+    def list_index(self, tenant_id: str, team_id: str | None = None) -> list[dict[str, Any]]:
+        """The index grouped by team, in the order of the team id; all teams without `team_id`.
+
+        Each group has `team_id`, `catalog` (the items cited by the entries, by kind and id) and
+        `entries` (`mandatory` first, then by id). A team with nothing published has no group.
+        """
 
 
 def require_instance(instance: DeclaredInstance, kind: str, tenant_id: str) -> None:
@@ -96,3 +111,16 @@ def open_team_record(
     if record is None:
         raise ValueError("memory.record.not-found")
     return record
+
+
+def list_team_index(
+    instance: OrganizationInstance, tenant_id: str, team_id: str | None = None
+) -> list[dict[str, Any]]:
+    """Return the index grouped by team, for an active person of the Organization instance.
+
+    Two teams may give different titles to the same catalog item, so each group has its own.
+    """
+    require_instance(instance, ORGANIZATION, tenant_id)
+    if instance.active_person() is None:
+        raise ValueError("memory.access.forbidden")
+    return instance.list_index(tenant_id, team_id)
