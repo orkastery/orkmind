@@ -1,0 +1,32 @@
+{
+  "contrato": "ork.fabrica-maquina/v1",
+  "maquina": "vps",
+  "por": "Julio Pessoa",
+  "projeto": "orkmind",
+  "versaoOrk": "0.6.27",
+  "publicadoEm": "2026-12-22T07:33:55.845Z",
+  "threads": [
+    {
+      "id": "okm-rm121f2",
+      "nome": "rm121f2",
+      "modo": "#Auto",
+      "fase": "GOAL",
+      "status": "aberta",
+      "roadmap": null,
+      "branch": "ork/okm-rm121f2-full",
+      "atualizadaEm": "2026-12-22T07:33:55.405Z",
+      "entregue": null,
+      "esperaVoce": false,
+      "pergunta": null,
+      "paradaDesde": null,
+      "runtime": null,
+      "modelo": null,
+      "esforco": null,
+      "sessao": {
+        "viva": false,
+        "desdeEm": "2026-12-22T07:33:55.412Z",
+        "motivo": "nenhuma sessão despachada na fase GOAL"
+      }
+    }
+  ]
+}
