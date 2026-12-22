@@ -1,0 +1,128 @@
+{
+  "$defs": {
+    "CatalogRef": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "system",
+            "platform",
+            "component",
+            "environment",
+            "team"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "CatalogRef",
+      "type": "object"
+    },
+    "LayerTag": {
+      "additionalProperties": false,
+      "properties": {
+        "layer": {
+          "enum": [
+            "architecture",
+            "engineering",
+            "factory"
+          ],
+          "title": "Layer",
+          "type": "string"
+        },
+        "context": {
+          "$ref": "#/$defs/CatalogRef"
+        }
+      },
+      "required": [
+        "layer",
+        "context"
+      ],
+      "title": "LayerTag",
+      "type": "object"
+    }
+  },
+  "$id": "orkmind.team-memory-index-entry/v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "orkmind.team-memory-index-entry/v1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "tenant_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+      "title": "Tenant Id",
+      "type": "string"
+    },
+    "id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "team_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+      "title": "Team Id",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "context": {
+      "$ref": "#/$defs/CatalogRef"
+    },
+    "layer_tags": {
+      "items": {
+        "$ref": "#/$defs/LayerTag"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "title": "Layer Tags",
+      "type": "array"
+    },
+    "importance": {
+      "enum": [
+        "low",
+        "medium",
+        "important",
+        "mandatory"
+      ],
+      "title": "Importance",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "tenant_id",
+    "id",
+    "team_id",
+    "title",
+    "context",
+    "layer_tags",
+    "importance"
+  ],
+  "title": "IndexEntry",
+  "type": "object",
+  "x-semantic-validation": "team_memory_index.validate_index_entry; RM-121 F2"
+}
