@@ -5,6 +5,6 @@ Antes de pegar um item do roadmap: `ork roadmap reservas`.
 
 | Máquina | Thread | Modo | Fase | Runtime | Item | Espera você | Publicado | Sessão |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| vps | okm-rm121f2 | #Auto | PLAN | claude-bg opus/high | — | — | 22/12 10:12 | viva |
+| vps | okm-rm121f2 | #Auto | CHECK | claude-bg opus/high | — | — | 22/12 12:53 | parada desde 12:53: sessão 46015f32 sem processo (fantasma) |
 
 Horários de Brasília.
