@@ -193,6 +193,7 @@ o índice no [CONTRIBUTING](CONTRIBUTING.md).
 - [Gravação garantida](docs/sempre-gravar.md): fila, drenador, API idempotente
 - [Memory Provider nativo](docs/memory-provider/README.md)
 - [Company Brain v1](docs/company-brain.md): contrato, identidade, concessões, modo context e histórico
+- [Memória do time](docs/team-memory.md): instâncias do Time e da Organização, vínculos e índice publicado
 - [Benchmark](bench/README.md): método, métricas e o que ele não prova
 - [Changelog](CHANGELOG.md)
 

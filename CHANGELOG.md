@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A leitura da memória do time exige a instância do Time e o vínculo da pessoa.** Quem usa
+  `orkmind_team_memory_list` na 0.5.0 precisa configurar a instância antes de atualizar. A tool
+  deixa de ler `ORKMIND_DATABASE_URL`, que é a memória local, e passa a ler só
+  `ORKMIND_TEAM_DATABASE_URL`. Sem essa variável, responde `memory.configuration.missing`. A base
+  precisa declarar o tipo e o tenant, e o login da conexão precisa ser de uma pessoa com vínculo
+  ativo no time; sem vínculo, a resposta é `memory.access.forbidden`. O formato
+  `orkmind.team-memory-list/v1` não muda. Os passos estão em `docs/team-memory.md`, na seção
+  "Vindo da 0.5.0".
+- Em Python, `orkmind.mcp.tools.orkmind_team_memory_list` recebe um `PostgresTeamInstance` no lugar
+  do `TeamMemoryStore`.
+
+### Added
+
+- **Instâncias do Time e da Organização (RM-121 F2 do orkastery)**: a instância do Time guarda as
+  memórias com conteúdo e só as abre para membros ativos. A da Organização guarda um índice com
+  título, contexto, tags, importância e time, sem o conteúdo. O PostgreSQL aplica as mesmas regras
+  por linha, também para quem se conecta sem passar pelas tools.
+- **Duas tools MCP**: `orkmind_team_memory_get` abre uma memória do time com o conteúdo, e
+  `orkmind_team_memory_index` lista o índice da Organização, lido de
+  `ORKMIND_ORGANIZATION_DATABASE_URL`. A recusa das tools do time chega como resultado de erro, só
+  com o código.
+- **Comandos `orkmind team-memory`** para declarar as instâncias, cadastrar e revogar pessoas,
+  vínculos, leitores e publicadores, e publicar o índice de um time. A publicação é manual.
+- **Contrato `orkmind.team-memory-index-entry/v1`**, em
+  `src/orkmind/contracts/team-memory-index-entry.v1.json`. O contrato `orkmind.team-memory/v1` não
+  muda.
+- **Guia da memória do time** em `docs/team-memory.md`.
+
 ## [0.5.0] - 2026-12-21
 
 ### Added
