@@ -4,25 +4,29 @@
   "por": "Julio Pessoa",
   "projeto": "orkmind",
   "versaoOrk": "0.6.28",
-  "publicadoEm": "2026-12-23T13:50:11.551Z",
+  "publicadoEm": "2026-12-23T13:50:47.786Z",
   "threads": [
     {
-      "id": "okm-rm121f2",
-      "nome": "rm121f2",
+      "id": "okm-versao060",
+      "nome": "versao 0.6.0",
       "modo": "#Auto",
-      "fase": "SHIP",
+      "fase": "GOAL",
       "status": "aberta",
       "roadmap": null,
-      "branch": "ork/okm-rm121f2-full",
-      "atualizadaEm": "2026-12-23T13:50:11.009Z",
-      "entregue": "e51e3d1",
+      "branch": "ork/okm-versao060-full",
+      "atualizadaEm": "2026-12-23T13:50:47.290Z",
+      "entregue": null,
       "esperaVoce": false,
       "pergunta": null,
       "paradaDesde": null,
-      "runtime": "codex",
-      "modelo": "gpt-5.6-sol",
-      "esforco": "high",
-      "sessao": null
+      "runtime": null,
+      "modelo": null,
+      "esforco": null,
+      "sessao": {
+        "viva": false,
+        "desdeEm": "2026-12-23T13:50:47.297Z",
+        "motivo": "nenhuma sessão despachada na fase GOAL"
+      }
     }
   ]
 }
