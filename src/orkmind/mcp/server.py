@@ -29,6 +29,7 @@ from orkmind.mcp.tools import (
     orkmind_query,
     orkmind_stats,
     orkmind_team_memory_get,
+    orkmind_team_memory_index,
     orkmind_team_memory_list,
     orkmind_update,
 )
@@ -74,6 +75,24 @@ def _build_tools() -> list[Tool]:
                 "properties": {
                     "team_id": {"type": "string"},
                     "id": {"type": "string"},
+                },
+            },
+        ),
+        Tool(
+            name="orkmind_team_memory_index",
+            description=(
+                "RM-121: the index of the team memories published to the Organization, grouped by "
+                "team: title, context, layer tags, importance and team, without the content. "
+                "Any active person of the Organization reads it."
+            ),
+            inputSchema={
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "team_id": {
+                        "type": "string",
+                        "description": "Only this team; omit it for all teams",
+                    },
                 },
             },
         ),
@@ -406,10 +425,27 @@ async def _team_memory_get(arguments: dict[str, Any]) -> dict[str, Any]:
         )
 
 
+async def _team_memory_index(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Lists the published index from the configured Organization instance.
+
+    The connection to the Team instance is never opened here.
+    """
+    from orkmind.store.team_memory_connection import configured_tenant, organization_connection
+    from orkmind.store.team_memory_organization import PostgresOrganizationInstance
+
+    _require_team_arguments(arguments, {"team_id"} if "team_id" in arguments else set(), set())
+    tenant = configured_tenant()
+    with organization_connection() as connection:
+        return await orkmind_team_memory_index(
+            PostgresOrganizationInstance(connection), tenant, arguments.get("team_id")
+        )
+
+
 # A refusal of these tools reaches the client as an error result with only its code.
 _TEAM_MEMORY_TOOLS = {
     "orkmind_team_memory_list": _team_memory_list,
     "orkmind_team_memory_get": _team_memory_get,
+    "orkmind_team_memory_index": _team_memory_index,
 }
 
 

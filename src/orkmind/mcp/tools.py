@@ -241,3 +241,20 @@ async def orkmind_team_memory_get(
     from orkmind.core.team_memory_access import open_team_record
 
     return open_team_record(instance, tenant_id, team_id, record_id)
+
+
+async def orkmind_team_memory_index(
+    instance: Any, tenant_id: str, team_id: Optional[str] = None
+) -> dict[str, Any]:
+    """RM-121 F2 (orkastery): the index published by the teams, without the content.
+
+    `instance` is an `OrganizationInstance`. Any active person of the Organization reads it.
+    Each team comes with its own catalog. Without `team_id`, all of them are returned.
+    """
+    from orkmind.core.team_memory_access import list_team_index
+
+    return {
+        "schema": "orkmind.team-memory-index-list/v1",
+        "tenant_id": tenant_id,
+        "teams": list_team_index(instance, tenant_id, team_id),
+    }
