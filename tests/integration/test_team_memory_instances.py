@@ -8,22 +8,30 @@ import json
 from pathlib import Path
 
 import pytest
-from psycopg.errors import InsufficientPrivilege
+from psycopg.errors import (
+    CheckViolation,
+    InsufficientPrivilege,
+    LockNotAvailable,
+    RaiseException,
+    UndefinedTable,
+)
 from psycopg.types.json import Jsonb
 
 from orkmind.core.team_memory_access import (
-    ORGANIZATION,
     TEAM,
     InstanceDeclaration,
+    list_team_index,
     list_team_records,
     open_team_record,
     require_instance,
 )
+from orkmind.core.team_memory_index import index_entry_from_record, validate_index_entry
+from orkmind.core.team_memory_publish import PublishResult, publish_team_index
 from orkmind.store.team_memory import TeamMemoryStore
-from orkmind.store.team_memory_instance import (
-    InstanceOperations,
-    PostgresTeamInstance,
-    TeamOperations,
+from orkmind.store.team_memory_instance import PostgresTeamInstance, TeamOperations
+from orkmind.store.team_memory_organization import (
+    OrganizationOperations,
+    PostgresOrganizationInstance,
 )
 from tests.integration.team_memory_databases import disposable_databases
 
@@ -61,6 +69,13 @@ TEAM_TABLES = (
     "team_memory_catalog",
     "team_memory_records",
 )
+INDEX_TABLES = ("team_memory_index", "team_memory_index_catalog")
+ORGANIZATION_TABLES = (
+    "team_memory_instance",
+    "team_memory_people",
+    "team_memory_publishers",
+    *INDEX_TABLES,
+)
 
 
 class TeamDatabase:
@@ -92,6 +107,45 @@ class TeamDatabase:
             self.connection.execute(f'GRANT {privilege} ON {table} TO "{self.logins[name]}"')
 
 
+class OrganizationDatabase:
+    """Uma base da Organização com um leitor e um login de publicação para cada time.
+
+    Os logins de publicação não são pessoas da instância.
+    """
+
+    def __init__(self, databases):
+        self.databases = databases
+        self.operator = databases.login("org_operator")
+        self.name = databases.database("organization", self.operator)
+        self.connection = databases.connect(self.name, self.operator)
+        self.operations = OrganizationOperations(self.connection, TENANT)
+        assert self.operations.declare() == "criado"
+        self.logins = {
+            name: databases.login(f"org_{name}")
+            for name in ("reader", "publisher_a", "publisher_b", "unknown")
+        }
+        assert self.operations.add_reader(self.logins["reader"], "person-reader") == "criado"
+        for name, team_id in (("publisher_a", TEAM_A), ("publisher_b", TEAM_B)):
+            assert self.operations.add_publisher(self.logins[name], team_id) == "criado"
+
+    def connect(self, name):
+        return self.databases.connect(self.name, self.logins[name])
+
+    def instance(self, name):
+        return PostgresOrganizationInstance(self.connect(name))
+
+    def publish(self, team, name="publisher_a", team_id=TEAM_A):
+        source = PostgresTeamInstance(team.connection)
+        return publish_team_index(source, self.instance(name), TENANT, team_id)
+
+    def rows(self):
+        """Tudo o que está no índice, com a data de gravação, lido por quem opera a base."""
+        return [
+            self.connection.execute(f"SELECT * FROM {table} ORDER BY 1, 2, 3, 4").fetchall()
+            for table in INDEX_TABLES
+        ]
+
+
 @pytest.fixture
 def databases():
     with disposable_databases() as created:
@@ -101,6 +155,27 @@ def databases():
 @pytest.fixture
 def team(databases):
     return TeamDatabase(databases)
+
+
+@pytest.fixture
+def organization(databases):
+    return OrganizationDatabase(databases)
+
+
+@pytest.fixture(scope="module")
+def organization_rules():
+    """A conexão de quem opera a base: a regra por linha não vale para ela, só o CHECK."""
+    with disposable_databases() as created:
+        yield OrganizationDatabase(created).connection
+
+
+@pytest.fixture
+def published(organization, team):
+    """A Organização com o índice dos dois times já publicado."""
+    first = PublishResult(created=1, updated=0, removed=0, kept=0)
+    assert organization.publish(team) == first
+    assert organization.publish(team, "publisher_b", TEAM_B) == first
+    return organization
 
 
 def refused(reason, call, *args):
@@ -304,19 +379,10 @@ def test_operator_login_is_not_registered_as_a_member(team):
     )
 
 
-class OtherKindOperations(InstanceOperations):
-    """O que os dois tipos têm em comum, declarado como Organização."""
-
-    kind = ORGANIZATION
-    scripts = ("team_memory_instance_v1.sql",)
-    tables = ("team_memory_instance", "team_memory_people")
-    tenant_tables = ()
-
-
 def test_declaration_is_kept_and_required(team, databases):
     assert team.operations.declare() == "igual"
     refused("memory.instance.conflict", TeamOperations(team.connection, "another").declare)
-    refused("memory.instance.conflict", OtherKindOperations(team.connection, TENANT).declare)
+    refused("memory.instance.conflict", OrganizationOperations(team.connection, TENANT).declare)
     member = PostgresTeamInstance(team.connect("a"))
     assert member.declaration() == InstanceDeclaration(TEAM, TENANT)
     assert open_team_record(member, TENANT, TEAM_A, RECORD_A["id"]) == RECORD_A
@@ -331,7 +397,7 @@ def test_declaration_is_kept_and_required(team, databases):
     refused("memory.instance.undeclared", require_instance, empty, TEAM, TENANT)
 
     # Declaração e pessoas valem para os dois tipos; o vínculo com um time, só para o Time.
-    organization = OtherKindOperations(connection, TENANT)
+    organization = OrganizationOperations(connection, TENANT)
     assert organization.declare() == "criado"
     assert organization.add_person(*add_person) == "criado"
     refused("memory.instance.kind-mismatch", empty.add_member, "person-new", TEAM_A, "reader")
@@ -372,3 +438,373 @@ def test_consistent_read_does_not_see_later_writes(team, databases):
         TeamMemoryStore(team.connection).put_record({**RECORD_A, "id": "mem-later"})
         assert source.list_records(TENANT, TEAM_A) == [RECORD_A]
     assert len(source.list_records(TENANT, TEAM_A)) == 2
+
+
+# Teste com banco 3.
+def test_publisher_writes_only_the_index_of_its_team(published):
+    before = published.rows()
+    publisher = published.connect("publisher_a")
+    entry, item = index_entry_from_record({**RECORD_B, "id": "mem-new"}), CATALOG[0]
+    new_entry = "INSERT INTO team_memory_index (tenant_id, team_id, id, entry) VALUES (%s,%s,%s,%s)"
+    new_item = (
+        "INSERT INTO team_memory_index_catalog (tenant_id, team_id, kind, id, item)"
+        " VALUES (%s, %s, 'component', %s, %s)"
+    )
+    component = {**item, "kind": "component", "id": "comp-new"}
+    for tenant, team_id in ((TENANT, TEAM_B), ("another", TEAM_A)):
+        values = {"tenant_id": tenant, "team_id": team_id}
+        with pytest.raises(InsufficientPrivilege):
+            publisher.execute(new_entry, (tenant, team_id, "mem-new", Jsonb({**entry, **values})))
+        moved = Jsonb({**component, "tenant_id": tenant})
+        with pytest.raises(InsufficientPrivilege):
+            publisher.execute(new_item, (tenant, team_id, "comp-new", moved))
+
+    for table in INDEX_TABLES:
+        assert set(visible(publisher, table, "team_id")) == {TEAM_A}
+        # A regra não dá erro na linha de outro time: ela só não é alterada.
+        for change in ("UPDATE {} SET updated_at = now()", "DELETE FROM {}"):
+            statement = f"{change.format(table)} WHERE team_id = %s"
+            assert publisher.execute(statement, (TEAM_B,)).rowcount == 0
+        # Nem a linha do próprio time passa para outro.
+        with pytest.raises((InsufficientPrivilege, CheckViolation)):
+            publisher.execute(f"UPDATE {table} SET team_id = %s", (TEAM_B,))
+    for statement in (
+        f"INSERT INTO team_memory_publishers (login, team_id) VALUES (session_user, '{TEAM_B}')",
+        f"UPDATE team_memory_publishers SET team_id = '{TEAM_B}'",
+        "INSERT INTO team_memory_people (person_id, login) VALUES ('person-new', session_user)",
+        "UPDATE team_memory_instance SET tenant_id = 'another'",
+    ):
+        with pytest.raises(InsufficientPrivilege):
+            publisher.execute(statement)
+
+    instance = PostgresOrganizationInstance(publisher)
+    refused("memory.access.forbidden", list_team_index, instance, TENANT)
+    assert published.rows() == before
+
+
+def test_publication_of_another_team_is_refused(published, team):
+    before = published.rows()
+    TeamMemoryStore(team.connection).put_record({**RECORD_B, "title": "Changed decision"})
+    for name in ("publisher_a", "reader"):
+        refused("memory.publish.forbidden", published.publish, team, name, TEAM_B)
+    # Login sem cadastro não lê nem a declaração.
+    refused("memory.access.forbidden", published.publish, team, "unknown", TEAM_B)
+    assert published.rows() == before
+
+
+# Teste com banco 4.
+def test_organization_login_does_not_reach_the_team_tables(published, team):
+    for name in ("reader", "publisher_a"):
+        inside = published.connect(name)
+        for table in TEAM_TABLES[2:]:
+            with pytest.raises(UndefinedTable):
+                inside.execute(f"SELECT 1 FROM {table}")
+        # O mesmo login, na base do Time.
+        outside = team.databases.connect(team.name, published.logins[name])
+        for table in TEAM_TABLES:
+            with pytest.raises(InsufficientPrivilege):
+                outside.execute(f"SELECT 1 FROM {table}")
+        assert_forbidden(outside)
+    stored = json.dumps(published.rows(), default=str)
+    assert RECORD_A["title"] in stored
+    assert RECORD_A["content"] not in stored and RECORD_B["content"] not in stored
+
+
+# Teste com banco 6.
+def test_publisher_creates_updates_and_removes_the_entries_of_its_team(published, team):
+    reader = published.instance("reader")
+    [_, group_b] = list_team_index(reader, TENANT)
+    before = published.rows()
+    assert published.publish(team) == PublishResult(created=0, updated=0, removed=0, kept=1)
+    assert published.rows() == before
+
+    store = TeamMemoryStore(team.connection)
+    changed = {**RECORD_A, "title": "Changed decision", "layer_tags": RECORD_A["layer_tags"][:1]}
+    new = {**changed, "id": "mem-new", "importance": "mandatory"}
+    store.put_record(changed)
+    store.put_record(new)
+    assert published.publish(team) == PublishResult(created=1, updated=1, removed=0, kept=0)
+    [group_a, other] = list_team_index(reader, TENANT)
+    assert group_a["entries"] == [index_entry_from_record(r) for r in (new, changed)]
+    assert [(i["kind"], i["id"]) for i in group_a["catalog"]] == [
+        ("platform", "plat-example"),
+        ("system", "prod-example"),
+        ("team", TEAM_A),
+    ]
+    assert other == group_b
+    assert list_team_index(reader, TENANT, TEAM_A) == [group_a]
+    assert list_team_index(reader, TENANT, "team-missing") == []
+
+    renamed = {**CATALOG[0], "title": "New name"}
+    store.put_catalog([renamed])
+    assert published.publish(team) == PublishResult(created=0, updated=0, removed=0, kept=2)
+    assert renamed in list_team_index(reader, TENANT, TEAM_A)[0]["catalog"]
+
+    team.connection.execute("DELETE FROM team_memory_records WHERE team_id = %s", (TEAM_A,))
+    assert published.publish(team) == PublishResult(created=0, updated=0, removed=2, kept=0)
+    assert list_team_index(reader, TENANT) == [group_b]
+    assert visible(published.connection, "team_memory_people", "person_id") == ["person-reader"]
+
+
+# Teste com banco 7.
+@pytest.mark.parametrize("table", INDEX_TABLES)
+def test_failure_during_the_writing_keeps_the_previous_index(published, team, table):
+    """A última gravação de cada tabela falha depois de outras já terem sido feitas."""
+    store = TeamMemoryStore(team.connection)
+    store.put_record({**RECORD_A, "id": "mem-new", "layer_tags": RECORD_A["layer_tags"][:1]})
+    team.connection.execute("DELETE FROM team_memory_records WHERE id = %s", (RECORD_A["id"],))
+    before = published.rows()
+    published.connection.execute(
+        "CREATE FUNCTION fail() RETURNS trigger LANGUAGE plpgsql"
+        " AS $$ BEGIN RAISE EXCEPTION 'provoked failure'; END $$"
+    )
+    published.connection.execute(
+        f"CREATE TRIGGER fail BEFORE DELETE ON {table} FOR EACH ROW EXECUTE FUNCTION fail()"
+    )
+    with pytest.raises(RaiseException):
+        published.publish(team)
+    assert published.rows() == before
+
+    published.connection.execute(f"DROP TRIGGER fail ON {table}")
+    assert published.publish(team) == PublishResult(created=1, updated=0, removed=1, kept=0)
+
+
+def test_reader_sees_the_index_but_no_publisher_and_does_not_write(published):
+    before = published.rows()
+    reader = published.connect("reader")
+    instance = PostgresOrganizationInstance(reader)
+    groups = list_team_index(instance, TENANT)
+    assert [group["team_id"] for group in groups] == [TEAM_A, TEAM_B]
+    assert [e for g in groups for e in g["entries"]] == [
+        index_entry_from_record(record) for record in (RECORD_A, RECORD_B)
+    ]
+    assert visible(reader, "team_memory_publishers", "login") == []
+    assert visible(published.connect("publisher_a"), "team_memory_publishers", "team_id") == [
+        TEAM_A
+    ]
+    for table in ORGANIZATION_TABLES:
+        with pytest.raises(InsufficientPrivilege):
+            reader.execute(f"DELETE FROM {table}")
+        # Com a permissão, sobra só a regra por linha, que também não deixa gravar.
+        published.connection.execute(f'GRANT ALL ON {table} TO "{published.logins["reader"]}"')
+        assert reader.execute(f"DELETE FROM {table}").rowcount == 0
+    with pytest.raises(InsufficientPrivilege):
+        reader.execute(
+            "INSERT INTO team_memory_index (tenant_id, team_id, id, entry)"
+            " SELECT tenant_id, team_id, 'mem-new', jsonb_set(entry, '{id}', '\"mem-new\"')"
+            " FROM team_memory_index"
+        )
+    assert published.rows() == before
+
+    assert published.operations.deactivate_person("person-reader") == "atualizado"
+    refused("memory.access.forbidden", list_team_index, instance, TENANT)
+    for table in ORGANIZATION_TABLES[1:]:
+        assert visible(reader, table, "1") == []
+
+
+def test_revoked_publisher_stops_reading_and_writing(published, team):
+    login, operations = published.logins["publisher_a"], published.operations
+    publisher = published.connect("publisher_a")
+    source = PostgresTeamInstance(team.connection)
+    destination = PostgresOrganizationInstance(publisher)
+    before = published.rows()
+
+    # A revogação no meio da publicação desfaz o que já foi gravado.
+    [group] = destination.list_index(TENANT, TEAM_A)
+    changed = [{**group["entries"][0], "title": "Changed decision"}]
+    with (
+        pytest.raises(ValueError, match="^memory.publish.forbidden$"),
+        destination.publication(TENANT, TEAM_A),
+    ):
+        destination.put_index_entries(TENANT, TEAM_A, changed)
+        assert operations.revoke_publisher(login, TEAM_A) == "atualizado"
+        destination.delete_index_entries(TENANT, TEAM_A, [RECORD_A["id"]])
+    assert published.rows() == before
+    assert operations.revoke_publisher(login, TEAM_A) == "igual"
+
+    TeamMemoryStore(team.connection).put_record({**RECORD_A, "title": "Changed decision"})
+    refused("memory.publish.forbidden", publish_team_index, source, destination, TENANT, TEAM_A)
+    for table in ("team_memory_publishers", *INDEX_TABLES):
+        assert visible(publisher, table, "1") == []
+    refused("memory.publish.forbidden", destination.put_index_entries, TENANT, TEAM_A, changed)
+    assert published.rows() == before
+
+    assert operations.add_publisher(login, TEAM_A) == "atualizado"
+    updated = PublishResult(created=0, updated=1, removed=0, kept=0)
+    assert publish_team_index(source, destination, TENANT, TEAM_A) == updated
+
+
+def test_source_opened_by_a_member_is_refused(published, team):
+    """Mesmo quem lê o time não vê os outros times nem publica a partir da própria leitura."""
+    TeamMemoryStore(team.connection).put_record({**RECORD_A, "title": "Changed decision"})
+    before = published.rows()
+    source, destination = PostgresTeamInstance(team.connect("a")), published.instance("publisher_a")
+    refused(
+        "memory.publish.source-forbidden", publish_team_index, source, destination, TENANT, TEAM_A
+    )
+    assert published.rows() == before
+
+
+def test_publication_holds_the_lock_of_the_team(published):
+    first, second = published.instance("publisher_a"), published.instance("publisher_a")
+    second.connection.execute("SET default_transaction_isolation = 'repeatable read'")
+    second.connection.execute("SET lock_timeout = '200ms'")
+    with first.publication(TENANT, TEAM_A):
+        with pytest.raises(LockNotAvailable), second.publication(TENANT, TEAM_A):
+            pass
+        with second.publication(TENANT, TEAM_B):
+            pass
+    with second.publication(TENANT, TEAM_A):
+        [level] = second.connection.execute("SHOW transaction_isolation").fetchone().values()
+        assert level == "read committed"
+
+
+ENTRY = index_entry_from_record(RECORD_A)
+TAG = ENTRY["layer_tags"][0]
+FREE_TEXT = "Content sent by mistake."
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"content": FREE_TEXT},
+        {"author": RECORD_A["author"]},
+        {"content_hash": "0" * 64},
+        {"schema": "orkmind.team-memory-record/v1"},
+        {"id": "mem-different"},
+        {"team_id": TEAM_B},
+        {"tenant_id": "another"},
+        {"importance": "critical"},
+        {"title": ""},
+        {"title": "x" * 161},
+        {"title": {"content": FREE_TEXT}},
+        {"title": None},
+        {"context": None},
+        {"context": FREE_TEXT},
+        {"context": [ENTRY["context"]]},
+        {"context": {"kind": "system"}},
+        {"context": {**ENTRY["context"], "content": "text"}},
+        {"context": {**ENTRY["context"], "id": FREE_TEXT}},
+        {"context": {**ENTRY["context"], "id": "x" * 161}},
+        {"context": {**ENTRY["context"], "id": {FREE_TEXT: "text"}}},
+        {"layer_tags": []},
+        {"layer_tags": [TAG] * 31},
+        {"layer_tags": TAG},
+        {"layer_tags": [TAG, FREE_TEXT]},
+        {"layer_tags": [TAG, {"layer": "factory"}]},
+        {"layer_tags": [TAG, {**TAG, "content": "text"}]},
+        {"layer_tags": [TAG, {**TAG, "layer": 1}]},
+        {"layer_tags": [TAG, {**TAG, "context": {"kind": "system"}}]},
+        {"layer_tags": [TAG, {**TAG, "context": {**TAG["context"], "content": "text"}}]},
+        {"layer_tags": [TAG, {**TAG, "context": {**TAG["context"], "id": FREE_TEXT}}]},
+    ],
+    ids=lambda change: json.dumps(change)[:60],
+)
+def test_database_accepts_only_the_fields_of_the_contract(organization_rules, change):
+    write = "INSERT INTO team_memory_index (tenant_id, team_id, id, entry) VALUES (%s, %s, %s, %s)"
+    key = (TENANT, TEAM_A, ENTRY["id"])
+    with pytest.raises(CheckViolation):
+        organization_rules.execute(write, (*key, Jsonb({**ENTRY, **change})))
+
+
+def test_database_accepts_the_limits_of_the_contract(organization_rules):
+    """O banco não recusa o que o contrato aceita."""
+    longest = "a" + ":/-._Z9" * 22 + "x" * 5
+    assert len(longest) == 160
+    ref = {"kind": "environment", "id": longest}
+    entry = validate_index_entry(
+        {
+            **ENTRY,
+            "id": longest,
+            "title": "ç\n" * 80,
+            "context": ref,
+            "layer_tags": [
+                {"layer": "factory", "context": {**ref, "id": f"env-{n}"}} for n in range(30)
+            ],
+        }
+    )
+    organization_rules.execute(
+        "INSERT INTO team_memory_index (tenant_id, team_id, id, entry) VALUES (%s, %s, %s, %s)",
+        (TENANT, TEAM_A, longest, Jsonb(entry)),
+    )
+
+
+@pytest.mark.parametrize("field", list(ENTRY))
+def test_database_requires_every_field_of_the_contract(organization_rules, field):
+    write = "INSERT INTO team_memory_index (tenant_id, team_id, id, entry) VALUES (%s, %s, %s, %s)"
+    partial = {name: value for name, value in ENTRY.items() if name != field}
+    with pytest.raises(CheckViolation):
+        organization_rules.execute(write, (TENANT, TEAM_A, ENTRY["id"], Jsonb(partial)))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"content": FREE_TEXT},
+        {"schema": "another"},
+        {"tenant_id": "another"},
+        {"kind": "platform"},
+        {"id": "prod-different"},
+        {"title": "x" * 161},
+        {"title": [FREE_TEXT]},
+    ],
+    ids=lambda change: json.dumps(change)[:60],
+)
+def test_database_accepts_only_the_fields_of_a_catalog_item(organization_rules, change):
+    item = CATALOG[0]
+    with pytest.raises(CheckViolation):
+        organization_rules.execute(
+            "INSERT INTO team_memory_index_catalog (tenant_id, team_id, kind, id, item)"
+            " VALUES (%s, %s, %s, %s, %s)",
+            (TENANT, TEAM_A, item["kind"], item["id"], Jsonb({**item, **change})),
+        )
+
+
+# Teste com banco 9, para publicador e leitor.
+@pytest.mark.parametrize(
+    ("attributes", "role"),
+    [
+        ("SUPERUSER", None),
+        ("BYPASSRLS", None),
+        ("NOINHERIT", "operator"),
+        ("INHERIT", "operator"),
+    ],
+    ids=["superuser", "bypassrls", "owner without inherit", "owner"],
+)
+def test_login_outside_row_security_neither_reads_nor_publishes(
+    organization, databases, attributes, role
+):
+    unrestricted, operations = "memory.login.unrestricted", organization.operations
+    login = databases.login("candidate", attributes)
+    if role:
+        databases.admin("GRANT {} TO {}", organization.operator, login)
+    for candidate in (login, organization.operator):
+        refused(unrestricted, operations.add_reader, candidate, "person-candidate")
+        refused(unrestricted, operations.add_publisher, candidate, TEAM_A)
+    people = visible(organization.connection, "team_memory_people", "person_id")
+    assert people == ["person-reader"]
+    logins = visible(organization.connection, "team_memory_publishers", "login")
+    assert logins == sorted(organization.logins[n] for n in ("publisher_a", "publisher_b"))
+
+
+def test_organization_operations_are_idempotent_and_refuse_unknown_arguments(organization, team):
+    operations, logins = organization.operations, organization.logins
+    invalid, forbidden = "memory.query.invalid", "memory.access.forbidden"
+    assert operations.declare() == "igual"
+    assert operations.add_reader(logins["reader"], "person-reader") == "igual"
+    assert operations.add_publisher(logins["publisher_a"], TEAM_A) == "igual"
+    refused(invalid, operations.add_reader, logins["reader"], "person-new")
+    refused(invalid, operations.add_publisher, "okm_test_missing", TEAM_A)
+    refused(invalid, operations.add_publisher, logins["publisher_a"], "not an identifier")
+    refused(invalid, operations.revoke_publisher, logins["publisher_a"], TEAM_B)
+
+    for name in ("reader", "publisher_a", "unknown"):
+        other = OrganizationOperations(organization.connect(name), TENANT)
+        refused(forbidden, other.add_publisher, logins[name], TEAM_B)
+        refused(forbidden, other.add_reader, logins["unknown"], "person-new")
+        refused(forbidden, other.revoke_publisher, logins["publisher_a"], TEAM_A)
+
+    on_team = OrganizationOperations(team.connection, TENANT)
+    mismatch = "memory.instance.kind-mismatch"
+    refused(mismatch, on_team.add_reader, logins["reader"], "person-reader")
+    refused(mismatch, on_team.add_publisher, logins["publisher_a"], TEAM_A)
