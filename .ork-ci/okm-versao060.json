@@ -179,13 +179,13 @@
   "derivacao": {
     "contrato": "ork.ci-bundle-derivacao/v1",
     "thread": "okm-versao060",
-    "head": "03e96705678212dc2e16aaf3fc562b072fb23716",
-    "verifyRun": "5c99d718-a573-4b02-b259-858b77ae042a",
+    "head": "26d44309d485712bce9bebcbbdea06bd8c9409ef",
+    "verifyRun": "3d11ee4a-f217-4131-a7ae-4ba417e22109",
     "claimsSha256": "6893e43ef1093d76d1b6896f7ecfc57fe2af242833746af729937596218f5fdc"
   },
   "recibo": {
     "contrato": "ork.recibo-prova/v1",
-    "head": "03e96705678212dc2e16aaf3fc562b072fb23716",
-    "sha256": "3f692be8f3bd35043696abd2d76d69d1a009980bfef6d8bcc70e6e69a33dc0c9"
+    "head": "26d44309d485712bce9bebcbbdea06bd8c9409ef",
+    "sha256": "b4c266eed0e9745b7717951a84d88637e1212460947a04128495d27888d918c3"
   }
 }
