@@ -210,27 +210,18 @@ def _entry_to_dict(entry: MemoryEntry) -> dict[str, Any]:
 
 
 async def orkmind_team_memory_list(
-    store: Any,
+    instance: Any,
     tenant_id: str,
     team_id: str,
     importance: Optional[list[str]] = None,
 ) -> dict[str, Any]:
-    """RM-121 F1 (orkastery): the team memories by importance, with the catalog they cite.
+    """RM-121 (orkastery): the team memories by importance, with the catalog they cite.
 
-    `store` is a `TeamMemoryStore`. The caller decides who may read the team;
-    this function grants nothing.
+    `instance` is a `TeamInstance`. Only an active member of the team reads it.
     """
-    import asyncio
+    from orkmind.core.team_memory_access import list_team_records
 
-    from orkmind.core.team_memory import IMPORTANCES
-
-    if importance is not None and (
-        not isinstance(importance, list)
-        or not all(isinstance(i, str) and i in IMPORTANCES for i in importance)
-    ):
-        raise ValueError("memory.query.importance-invalid")
-    catalog = await asyncio.to_thread(store.list_catalog, tenant_id)
-    records = await asyncio.to_thread(store.list_records, tenant_id, team_id, importance)
+    catalog, records = list_team_records(instance, tenant_id, team_id, importance)
     return {
         "schema": "orkmind.team-memory-list/v1",
         "tenant_id": tenant_id,
@@ -238,3 +229,15 @@ async def orkmind_team_memory_list(
         "catalog": catalog,
         "records": records,
     }
+
+
+async def orkmind_team_memory_get(
+    instance: Any, tenant_id: str, team_id: str, record_id: str
+) -> dict[str, Any]:
+    """RM-121 F2 (orkastery): one team memory with its content, for an active member of the team.
+
+    Returns the record itself, which already carries `orkmind.team-memory-record/v1`.
+    """
+    from orkmind.core.team_memory_access import open_team_record
+
+    return open_team_record(instance, tenant_id, team_id, record_id)
