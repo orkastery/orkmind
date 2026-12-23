@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `orkmind.team-memory-list/v1` não muda. Os passos estão em `docs/team-memory.md`, na seção
   "Vindo da 0.5.0".
 - Em Python, `orkmind.mcp.tools.orkmind_team_memory_list` recebe um `PostgresTeamInstance` no lugar
-  do `TeamMemoryStore`.
+  do `TeamMemoryStore` e deixa de ser `async`: quem a chama direto tira o `await`.
 
 ### Added
 
