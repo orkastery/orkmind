@@ -4,7 +4,7 @@
   "por": "Julio Pessoa",
   "projeto": "orkmind",
   "versaoOrk": "0.6.28",
-  "publicadoEm": "2026-12-23T13:16:30.930Z",
+  "publicadoEm": "2026-12-23T13:30:31.915Z",
   "threads": [
     {
       "id": "okm-rm121f2",
@@ -14,14 +14,14 @@
       "status": "aberta",
       "roadmap": null,
       "branch": "ork/okm-rm121f2-full",
-      "atualizadaEm": "2026-12-23T13:16:30.159Z",
+      "atualizadaEm": "2026-12-23T13:30:31.139Z",
       "entregue": null,
       "esperaVoce": false,
       "pergunta": null,
       "paradaDesde": null,
       "runtime": "codex",
       "modelo": "gpt-5.6-sol",
-      "esforco": "xhigh",
+      "esforco": "high",
       "sessao": {
         "viva": true,
         "desdeEm": null,
