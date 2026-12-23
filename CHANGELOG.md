@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
 ### Changed
 
 - **A leitura da memória do time exige a instância do Time e o vínculo da pessoa.** Quem usa
