@@ -11,6 +11,7 @@ from typing import Any, Optional, cast
 
 import click
 
+from orkmind.cli.team_memory import team_memory
 from orkmind.core.config import load_config
 from orkmind.core.detectors import detect_context
 from orkmind.core.injection import compute_content_hash
@@ -1027,6 +1028,7 @@ def portfolio_list(kind: Optional[str], parent: Optional[str]) -> None:
 
 from orkmind.cli.company_brain import brain
 cli.add_command(brain)
+cli.add_command(team_memory)
 
 if __name__ == "__main__":
     cli()
