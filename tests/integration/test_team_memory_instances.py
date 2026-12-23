@@ -5,9 +5,15 @@ serviço, iguais nas duas versões, ficam em `tests/unit/test_team_memory_instan
 """
 
 import json
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from pathlib import Path
+from threading import Event
 
 import pytest
+from click.testing import CliRunner
+from mcp.types import CallToolRequestParams
 from psycopg.errors import (
     CheckViolation,
     InsufficientPrivilege,
@@ -17,7 +23,10 @@ from psycopg.errors import (
 )
 from psycopg.types.json import Jsonb
 
+from orkmind.cli.main import cli
+from orkmind.core.models import MemoryEntry
 from orkmind.core.team_memory_access import (
+    ORGANIZATION,
     TEAM,
     InstanceDeclaration,
     list_team_index,
@@ -27,6 +36,13 @@ from orkmind.core.team_memory_access import (
 )
 from orkmind.core.team_memory_index import index_entry_from_record, validate_index_entry
 from orkmind.core.team_memory_publish import PublishResult, publish_team_index
+from orkmind.mcp import server
+from orkmind.mcp.tools import (
+    orkmind_team_memory_get,
+    orkmind_team_memory_index,
+    orkmind_team_memory_list,
+)
+from orkmind.store.postgres_adapter import PostgresAdapter
 from orkmind.store.team_memory import TeamMemoryStore
 from orkmind.store.team_memory_instance import PostgresTeamInstance, TeamOperations
 from orkmind.store.team_memory_organization import (
@@ -34,6 +50,12 @@ from orkmind.store.team_memory_organization import (
     PostgresOrganizationInstance,
 )
 from tests.integration.team_memory_databases import disposable_databases
+from tests.unit.test_team_memory_instances import (
+    RECORD_A_MANDATORY,
+    index_entry,
+    organization_database,
+    team_database,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -808,3 +830,273 @@ def test_organization_operations_are_idempotent_and_refuse_unknown_arguments(org
     mismatch = "memory.instance.kind-mismatch"
     refused(mismatch, on_team.add_reader, logins["reader"], "person-reader")
     refused(mismatch, on_team.add_publisher, logins["publisher_a"], TEAM_A)
+
+
+# Teste com banco 5.
+BUILDER = "builder"
+ORGANIZATION_OPERATOR = "org-operator"
+# Os logins têm os nomes do teste em memória. Os três últimos não têm cadastro nele.
+LOGINS = (
+    "login-a",
+    "login-b",
+    "login-teamless",
+    "login-reader",
+    "login-publisher",
+    "login-operator",
+    "login-unknown",
+    ORGANIZATION_OPERATOR,
+    BUILDER,
+)
+LIST, GET, INDEX = (f"orkmind_team_memory_{name}" for name in ("list", "get", "index"))
+OPEN_A = (GET, TEAM_A, RECORD_A["id"])
+READINGS = (
+    OPEN_A,
+    (GET, TEAM_A, RECORD_B["id"]),
+    (GET, TEAM_A, "mem-missing"),
+    (GET, TEAM_B, RECORD_B["id"]),
+    (LIST, TEAM_A),
+    (LIST, TEAM_B),
+    (INDEX,),
+    (INDEX, TEAM_A),
+)
+
+
+class InMemoryInstances:
+    """As bases do critério de saída em memória, pelas mesmas funções que as tools chamam."""
+
+    def __init__(self):
+        self.team, self.organization = team_database(), organization_database()
+
+    def publish(self, team_id):
+        source = self.team.connect("login-operator")
+        destination = self.organization.connect("login-publisher")
+        return {"state": "ok", **asdict(publish_team_index(source, destination, TENANT, team_id))}
+
+    async def read(self, login, tool, *arguments):
+        function, database = {
+            LIST: (orkmind_team_memory_list, self.team),
+            GET: (orkmind_team_memory_get, self.team),
+            INDEX: (orkmind_team_memory_index, self.organization),
+        }[tool]
+        try:
+            return await function(database.connect(login), TENANT, *arguments)
+        except ValueError as refusal:
+            return str(refusal)
+
+
+class ThreeInstances:
+    """As três bases, cada uma com o seu dono, operadas pelos comandos e lidas pelas tools.
+
+    A única configuração é a do ambiente: a conexão de quem chama e o tenant.
+    """
+
+    def __init__(self, databases, monkeypatch):
+        self._databases, self._monkeypatch = databases, monkeypatch
+        self.logins = {name: databases.login(name) for name in LOGINS}
+        owners = {TEAM: "login-operator", ORGANIZATION: ORGANIZATION_OPERATOR, BUILDER: BUILDER}
+        self.names = {
+            kind: databases.database(kind, self.logins[owner]) for kind, owner in owners.items()
+        }
+        databases.install_vector(self.names[BUILDER])
+        self.builder = PostgresAdapter(self.conninfo(BUILDER, BUILDER))
+        monkeypatch.setenv("ORKMIND_TEAM_TENANT", TENANT)
+        monkeypatch.setenv("ORKMIND_DATABASE_URL", self.conninfo(BUILDER, BUILDER))
+
+    def conninfo(self, kind, login):
+        return self._databases.conninfo(self.names[kind], self.logins[login])
+
+    def connect(self, kind, login):
+        return self._databases.connect(self.names[kind], self.logins[login])
+
+    def _configure(self, team, organization):
+        self._monkeypatch.setenv("ORKMIND_TEAM_DATABASE_URL", self.conninfo(TEAM, team))
+        self._monkeypatch.setenv(
+            "ORKMIND_ORGANIZATION_DATABASE_URL", self.conninfo(ORGANIZATION, organization)
+        )
+
+    def run(self, *arguments, organization=ORGANIZATION_OPERATOR):
+        self._configure("login-operator", organization)
+        result = CliRunner().invoke(cli, ["team-memory", *arguments])
+        answer = json.loads(result.stdout)
+        assert answer.pop("schema") == "orkmind.team-memory-operation/v1"
+        assert result.exit_code == (0 if answer["state"] == "ok" else 1)
+        return answer
+
+    def operate(self, *arguments):
+        """Uma operação que muda a base."""
+        answer = self.run(*arguments)
+        assert answer["state"] == "ok" and answer["result"] in ("criado", "atualizado")
+
+    def publish(self, team_id):
+        return self.run("publish", "--team", team_id, organization="login-publisher")
+
+    async def read(self, login, tool, *arguments):
+        self._configure(login, login)
+        names = ("team_id", "id")[: len(arguments)]
+        result = await server._call_tool_handler(
+            None,
+            CallToolRequestParams(name=tool, arguments=dict(zip(names, arguments, strict=True))),
+        )
+        [content] = result.content
+        return content.text if result.is_error else json.loads(content.text)
+
+    def stored(self, kind, tables):
+        """Tudo o que está nas tabelas, como texto, lido pelo dono da base."""
+        connection = self.connect(kind, "login-operator" if kind == TEAM else ORGANIZATION_OPERATOR)
+        rows = [connection.execute(f"SELECT * FROM {table}").fetchall() for table in tables]
+        assert all(rows)
+        return json.dumps(rows, default=str)
+
+
+async def read_all(instances):
+    """A resposta de cada leitura para cada login."""
+    return {
+        (login, *reading): await instances.read(login, *reading)
+        for login in LOGINS
+        for reading in READINGS
+    }
+
+
+def who_reads(answers, *reading):
+    """Os logins que receberam uma resposta no lugar de uma recusa."""
+    return {login for login in LOGINS if not isinstance(answers[(login, *reading)], str)}
+
+
+@pytest.mark.asyncio
+async def test_exit_criterion_with_three_databases(databases, monkeypatch):
+    """A Organização devolve o índice sem o conteúdo, e só o membro do time abre o conteúdo.
+
+    A cada etapa, as respostas são iguais às das instâncias em memória.
+    """
+    postgres, in_memory = ThreeInstances(databases, monkeypatch), InMemoryInstances()
+    private = "The builder keeps this private note."
+    await postgres.builder.initialize()
+    await postgres.builder.store(MemoryEntry(id="mem-private", collection="docs", content=private))
+
+    for kind in (TEAM, ORGANIZATION):
+        postgres.operate("declare", "--instance", kind)
+    for name in ("a", "b", "teamless"):
+        login = postgres.logins[f"login-{name}"]
+        postgres.operate("add-person", "--login", login, "--person", f"person-{name}")
+    for person, team_id, profile in (
+        ("person-a", TEAM_A, "builder"),
+        ("person-b", TEAM_B, "leadership"),
+    ):
+        postgres.operate("add-member", "--person", person, "--team", team_id, "--profile", profile)
+    reader, publisher = postgres.logins["login-reader"], postgres.logins["login-publisher"]
+    postgres.operate("add-reader", "--login", reader, "--person", "person-reader")
+    for team_id in (TEAM_A, TEAM_B):
+        postgres.operate("add-publisher", "--login", publisher, "--team", team_id)
+    team_connection = postgres.connect(TEAM, "login-operator")
+    store = TeamMemoryStore(team_connection)
+    store.put_catalog(CATALOG)
+    for record in (RECORD_A, RECORD_A_MANDATORY, RECORD_B):
+        store.put_record(record)
+
+    for team_id, created in ((TEAM_A, 2), (TEAM_B, 1)):
+        published = postgres.publish(team_id)
+        assert published == in_memory.publish(team_id)
+        assert published["created"] == created
+    answers = await read_all(postgres)
+    assert answers == await read_all(in_memory)
+
+    assert who_reads(answers, *OPEN_A) == who_reads(answers, LIST, TEAM_A) == {"login-a"}
+    assert answers[("login-a", *OPEN_A)] == RECORD_A
+    assert who_reads(answers, GET, TEAM_B, RECORD_B["id"]) == {"login-b"}
+    assert who_reads(answers, INDEX) == {"login-reader"}
+    group_a, group_b = answers[("login-reader", INDEX)]["teams"]
+    assert group_a["entries"] == [index_entry(RECORD_A_MANDATORY), index_entry(RECORD_A)]
+    assert group_b["entries"] == [index_entry(RECORD_B)]
+
+    index = postgres.stored(ORGANIZATION, ORGANIZATION_TABLES)
+    assert RECORD_A["title"] in index
+    for absent in (RECORD_A["content"], RECORD_B["content"], '"content"', '"author"', "person-a"):
+        assert absent not in index
+    # A memória privada continua só na base do Builder.
+    assert (await postgres.builder.retrieve("mem-private")).content == private
+    await postgres.builder.close()
+    for text in (index, postgres.stored(TEAM, TEAM_TABLES)):
+        assert "mem-private" not in text and private not in text
+
+    # A mudança do Time chega ao índice, e a revogação vale na chamada seguinte.
+    changed = {**RECORD_A, "title": "Changed decision"}
+    store.put_record(changed)
+    team_connection.execute(
+        "DELETE FROM team_memory_records WHERE id = %s", (RECORD_A_MANDATORY["id"],)
+    )
+    in_memory.team.put_record(changed)
+    in_memory.team.remove_record(RECORD_A_MANDATORY["id"])
+    counts = {"created": 0, "updated": 1, "removed": 1, "kept": 0}
+    assert postgres.publish(TEAM_A) == in_memory.publish(TEAM_A) == {"state": "ok", **counts}
+    assert await postgres.read("login-a", *OPEN_A) == changed
+    postgres.operate("revoke-member", "--person", "person-a", "--team", TEAM_A)
+    assert await postgres.read("login-a", *OPEN_A) == "memory.access.forbidden"
+    in_memory.team.revoke_member("person-a", TEAM_A)
+    answers = await read_all(postgres)
+    assert answers == await read_all(in_memory)
+    assert who_reads(answers, *OPEN_A) == set()
+    assert who_reads(answers, GET, TEAM_B, RECORD_B["id"]) == {"login-b"}
+    [group] = answers[("login-reader", INDEX, TEAM_A)]["teams"]
+    assert group["entries"] == [index_entry(changed)]
+
+    postgres.operate("deactivate-person", "--instance", ORGANIZATION, "--person", "person-reader")
+    assert await postgres.read("login-reader", INDEX) == "memory.access.forbidden"
+
+
+def wait_until_blocked(connection, publication):
+    """Espera a publicação parar na trava do time, que é a única desta base."""
+    blocked = (
+        "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+        " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+    )
+    deadline = time.monotonic() + 10
+    while connection.execute(blocked).fetchone() is None:
+        assert not publication.done(), "a publicação terminou sem esperar a trava do time"
+        assert time.monotonic() < deadline, "a publicação não chegou à trava do time"
+        time.sleep(0.02)
+
+
+# Teste com banco 8.
+def test_concurrent_publications_end_with_the_newest_source(published, team):
+    """A primeira lê o time e para; o time muda com a segunda já esperando a trava."""
+    source_was_read, may_write = Event(), Event()
+
+    class PausedSource(PostgresTeamInstance):
+        def list_records(self, *arguments):
+            records = super().list_records(*arguments)
+            source_was_read.set()
+            assert may_write.wait(30)
+            return records
+
+    store = TeamMemoryStore(team.connection)
+    store.put_record({**RECORD_A, "id": "mem-old"})
+    [_, group_b] = list_team_index(published.instance("reader"), TENANT)
+    paused, plain = (
+        source(team.databases.connect(team.name, team.operator))
+        for source in (PausedSource, PostgresTeamInstance)
+    )
+    destinations = [published.instance("publisher_a") for _ in range(2)]
+    changed = {**RECORD_A, "title": "Changed decision", "layer_tags": RECORD_A["layer_tags"][:1]}
+    new = {**changed, "id": "mem-new", "importance": "mandatory"}
+    with ThreadPoolExecutor(2) as pool:
+        try:
+            first = pool.submit(publish_team_index, paused, destinations[0], TENANT, TEAM_A)
+            assert source_was_read.wait(10)
+            second = pool.submit(publish_team_index, plain, destinations[1], TENANT, TEAM_A)
+            wait_until_blocked(published.connection, second)
+            store.put_record(changed)
+            store.put_record(new)
+            team.connection.execute("DELETE FROM team_memory_records WHERE id = 'mem-old'")
+        finally:
+            may_write.set()
+        assert first.result(30) == PublishResult(created=1, updated=0, removed=0, kept=1)
+        assert second.result(30) == PublishResult(created=1, updated=1, removed=1, kept=0)
+
+    [group_a, other] = list_team_index(published.instance("reader"), TENANT)
+    assert group_a["entries"] == [index_entry(new), index_entry(changed)]
+    assert [(i["kind"], i["id"]) for i in group_a["catalog"]] == [
+        ("platform", "plat-example"),
+        ("system", "prod-example"),
+        ("team", TEAM_A),
+    ]
+    assert other == group_b

@@ -51,6 +51,13 @@ class DisposableDatabases:
         self._databases.append(database)
         return database
 
+    def install_vector(self, database: str) -> None:
+        """Cria a extensão da base do Builder. O dono dela não pode, por não ser superusuário."""
+        with psycopg.connect(
+            make_conninfo(self._admin_conninfo, dbname=database), connect_timeout=3
+        ) as connection:
+            connection.execute("CREATE EXTENSION vector")
+
     def conninfo(self, database: str, login: str) -> str:
         return make_conninfo(
             self._admin_conninfo, dbname=database, user=login, password=self._password
