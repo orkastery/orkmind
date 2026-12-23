@@ -44,7 +44,7 @@ flowchart TD
         CL[orkmind CLI]
     end
 
-    CC -->|MCP stdio| MCP[MCP server<br/>10 tools]
+    CC -->|MCP stdio| MCP[MCP server<br/>13 tools]
     HM -->|MemoryProvider plugin| SL
     OC -->|memory plugin| SL
     CL --> SL
@@ -237,6 +237,7 @@ indexed in [CONTRIBUTING](CONTRIBUTING.md). The guides are in Brazilian Portugue
 - [Guaranteed writes](docs/sempre-gravar.md): spool, drainer, idempotent API
 - [Native Memory Provider](docs/memory-provider/README.md)
 - [Company Brain v1](docs/company-brain.md): contract, identity, grants, context mode and history
+- [Team memory](docs/team-memory.md): Team and Organization instances, membership, published index
 - [Benchmark](bench/README.md): method, metrics, and what it does not prove
 - [Changelog](CHANGELOG.md)
 

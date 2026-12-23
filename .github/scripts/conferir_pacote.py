@@ -29,8 +29,14 @@ PROIBIDOS_NO_SDIST = re.compile(
 DADOS_NO_WHEEL = (
     "orkmind/py.typed",
     "orkmind/contracts/company-brain.v1.json",
+    "orkmind/contracts/team-memory-index-entry.v1.json",
+    "orkmind/contracts/team-memory.v1.json",
     "orkmind/memory_provider/db/schema.sql",
     "orkmind/store/company_brain_v1.sql",
+    "orkmind/store/team_memory_instance_v1.sql",
+    "orkmind/store/team_memory_organization_v1.sql",
+    "orkmind/store/team_memory_team_v1.sql",
+    "orkmind/store/team_memory_v1.sql",
 )
 
 # Credenciais de servicos comuns. DSN com senha so conta fora de host de teste

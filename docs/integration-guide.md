@@ -5,7 +5,7 @@ two integrators:
 
 ## 1. Claude Code (via MCP Server)
 
-OrkMind runs as an MCP server over stdio, exposing 7 tools that Claude Code can call.
+OrkMind runs as an MCP server over stdio, exposing 13 tools that Claude Code can call.
 
 ### Setup
 
@@ -22,6 +22,23 @@ See [MCP Setup](mcp-setup.md) for detailed instructions.
 | `orkmind_delete` | Delete an entry |
 | `orkmind_list` | List entries by collection |
 | `orkmind_stats` | Get store statistics |
+| `orkmind_guardrail_check` | Audit which governed rules are present in a session (read-only) |
+| `orkmind_handoff` | Validate and store a session handoff package |
+| `orkmind_brain` | Call the versioned Company Brain API |
+| `orkmind_team_memory_list` | List the memories of a team, for its active members |
+| `orkmind_team_memory_get` | Open one team memory with its content, for active members of the team |
+| `orkmind_team_memory_index` | List the index the teams published to the Organization, without the content |
+
+The three `orkmind_team_memory_*` tools do not read the local memory. The connection and the
+tenant come only from environment variables, never from a tool argument:
+
+| Variable | Used by |
+|----------|---------|
+| `ORKMIND_TEAM_DATABASE_URL` | `orkmind_team_memory_list` and `orkmind_team_memory_get` |
+| `ORKMIND_ORGANIZATION_DATABASE_URL` | `orkmind_team_memory_index` |
+| `ORKMIND_TEAM_TENANT` | All three |
+
+Without the variables it needs, a tool answers `memory.configuration.missing`.
 
 ### How Claude Code Uses OrkMind
 

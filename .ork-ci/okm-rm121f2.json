@@ -1,0 +1,401 @@
+{
+  "schema": "ork.ci-bundle/v1",
+  "thread": "okm-rm121f2",
+  "branch": "ork/okm-rm121f2-full",
+  "base": "main",
+  "claims": [
+    {
+      "id": "C1",
+      "thread": "okm-rm121f2",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_memory_instances.py",
+      "alegacao": "Com as três instâncias, a Organização devolve título, contexto, tags, importância e time, sem o conteúdo da memória.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_memory_instances.py::test_organization_returns_index_without_content"
+      ],
+      "criadoEm": "2026-12-22T12:27:07.386Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C2",
+      "thread": "okm-rm121f2",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_memory_instances.py",
+      "alegacao": "Só pessoa com vínculo ativo no time abre o conteúdo na instância do Time; login sem vínculo, vínculo revogado e membro de outro time são recusados.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_memory_instances.py::test_only_active_member_opens_content"
+      ],
+      "criadoEm": "2026-12-22T12:27:07.415Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C3",
+      "thread": "okm-rm121f2",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_memory_index_contract.py",
+      "alegacao": "O contrato da entrada do índice recusa conteúdo, autor e hash do registro, e o arquivo do contrato é igual ao gerado pelos modelos.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_memory_index_contract.py"
+      ],
+      "criadoEm": "2026-12-22T12:27:07.445Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C4",
+      "thread": "okm-rm121f2",
+      "fase": "GOAL",
+      "arquivo": "src/orkmind/contracts/team-memory.v1.json",
+      "alegacao": "O contrato orkmind.team-memory/v1 e o corpus da F1 continuam iguais byte a byte.",
+      "negativa": false,
+      "verificar": [
+        "echo 'ef65ceff00ac2bf1210d8e6118bfa8f890065e43db67f59d4b296db91fa772d3  src/orkmind/contracts/team-memory.v1.json' | sha256sum -c -",
+        "echo '052c993d79a9b15ffd3bb2f857cc2d9d957deaa25c5dabb343c02810a4ff705a  tests/fixtures/team-memory-v1.json' | sha256sum -c -"
+      ],
+      "criadoEm": "2026-12-22T12:27:07.474Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C5",
+      "thread": "okm-rm121f2",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_memory_instances.py",
+      "alegacao": "A publicação do índice recusa origem que não é do tipo Time e destino que não é do tipo Organização.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_memory_instances.py::test_publish_refuses_wrong_instance_kind"
+      ],
+      "criadoEm": "2026-12-22T12:27:07.499Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C6",
+      "thread": "okm-rm121f2",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_memory_instances.py",
+      "alegacao": "Repetir a publicação não altera o índice, a remoção no Time chega à Organização e uma falha mantém o índice anterior.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_memory_instances.py::test_publish_reconciles_and_keeps_previous_index_on_failure"
+      ],
+      "criadoEm": "2026-12-22T12:27:07.520Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C7",
+      "thread": "okm-rm121f2",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_memory_instances.py",
+      "alegacao": "A publicação de um time não altera as entradas de outro time.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_memory_instances.py::test_publish_leaves_other_teams_untouched"
+      ],
+      "criadoEm": "2026-12-22T12:27:07.548Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C8",
+      "thread": "okm-rm121f2",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_memory_tool.py",
+      "alegacao": "Sem a conexão da instância do Time configurada, a leitura do time é recusada e não abre a base local.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_memory_tool.py::test_team_read_never_falls_back_to_the_local_database"
+      ],
+      "criadoEm": "2026-12-22T12:27:07.585Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C9",
+      "thread": "okm-rm121f2",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_memory_instances.py",
+      "alegacao": "Os testes de instância que precisam de banco têm a marca integration e ficam fora do recorte do verify.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q --collect-only -m integration tests/integration/test_team_memory_instances.py",
+        ".venv/bin/python -m pytest -q --collect-only -m 'not integration' tests/integration/test_team_memory_instances.py; test $? -eq 5"
+      ],
+      "criadoEm": "2026-12-22T12:27:07.618Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C10",
+      "thread": "okm-rm121f2",
+      "fase": "PLAN",
+      "arquivo": "tests/unit/test_team_memory_tool.py",
+      "alegacao": "As tools do time e do índice não aceitam pessoa, tenant nem conexão como argumento.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_memory_tool.py::test_team_tools_take_no_identity_tenant_or_connection_argument"
+      ],
+      "criadoEm": "2026-12-22T13:18:10.768Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C11",
+      "thread": "okm-rm121f2",
+      "fase": "PLAN",
+      "arquivo": "tests/unit/test_team_memory_cli.py",
+      "alegacao": "Os comandos de operação da memória do time não aceitam conexão como argumento e não mostram conexão nem conteúdo, inclusive em falha.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_memory_cli.py"
+      ],
+      "criadoEm": "2026-12-22T13:18:11.246Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C12",
+      "thread": "okm-rm121f2",
+      "fase": "PLAN",
+      "arquivo": "tests/unit/test_team_memory_package.py",
+      "alegacao": "A conferência do pacote cobra os SQL e os contratos da memória do time no wheel.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_memory_package.py"
+      ],
+      "criadoEm": "2026-12-22T13:18:11.717Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C13",
+      "thread": "okm-rm121f2",
+      "fase": "PLAN",
+      "arquivo": "tests/unit/test_team_memory_instances.py",
+      "alegacao": "A publicação recusa a origem cujo login não vê o time inteiro e não altera o índice.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_memory_instances.py::test_publish_refuses_source_that_does_not_see_the_whole_team"
+      ],
+      "criadoEm": "2026-12-22T16:46:50.551Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C14",
+      "thread": "okm-rm121f2",
+      "fase": "PLAN",
+      "arquivo": "tests/unit/test_team_memory_tool.py",
+      "alegacao": "Uma falha do banco nas tools do time e do índice devolve só o código da recusa, sem a mensagem original, a conexão nem o conteúdo.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_memory_tool.py::test_database_failure_returns_only_the_refusal_code"
+      ],
+      "criadoEm": "2026-12-22T16:46:51.070Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    }
+  ],
+  "deferredClaims": [],
+  "commands": [
+    {
+      "name": "build",
+      "command": "uv venv -q --allow-existing .venv && uv pip install -q --python .venv -e '.[dev,memory-provider,documents,qdrant,encryption]'"
+    },
+    {
+      "name": "test",
+      "command": ".venv/bin/python -m pytest -m 'not integration' -q"
+    },
+    {
+      "name": "security_scan",
+      "command": "ORK_SECURITY_SCAN_REQUIRED=1 ork security-scan"
+    }
+  ],
+  "derivacao": {
+    "contrato": "ork.ci-bundle-derivacao/v1",
+    "thread": "okm-rm121f2",
+    "head": "9c352225c8edb39be0fba78baece061256644df2",
+    "verifyRun": "57d7ba05-a64b-498a-b622-47f1af282ec6",
+    "claimsSha256": "ba3c76fecc61b77cbcc549c484590f2b78a50844a155c6d701c27e45baa39606"
+  },
+  "recibo": {
+    "contrato": "ork.recibo-prova/v1",
+    "head": "9c352225c8edb39be0fba78baece061256644df2",
+    "sha256": "dfe76cc7a42514ee0ec98604a1979fcd9af40946915029a03c4b06320dc46774"
+  }
+}

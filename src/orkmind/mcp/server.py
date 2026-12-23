@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -28,6 +29,8 @@ from orkmind.mcp.tools import (
     orkmind_list,
     orkmind_query,
     orkmind_stats,
+    orkmind_team_memory_get,
+    orkmind_team_memory_index,
     orkmind_team_memory_list,
     orkmind_update,
 )
@@ -37,14 +40,15 @@ logger = logging.getLogger(__name__)
 
 
 def _build_tools() -> list[Tool]:
-    """Retorna a lista das 9 tools expostas pelo servidor."""
+    """Retorna a lista das tools expostas pelo servidor."""
     return [
         Tool(
             name="orkmind_team_memory_list",
             description=(
                 "RM-121: the team memories of a team in the configured tenant, "
                 "filtered by importance "
-                "(low, medium, important, mandatory), with the catalog the records point to."
+                "(low, medium, important, mandatory), with the catalog the records point to. "
+                "Only an active member of the team reads them."
             ),
             inputSchema={
                 "type": "object",
@@ -55,6 +59,40 @@ def _build_tools() -> list[Tool]:
                     "importance": {
                         "type": "array",
                         "items": {"enum": ["low", "medium", "important", "mandatory"]},
+                    },
+                },
+            },
+        ),
+        Tool(
+            name="orkmind_team_memory_get",
+            description=(
+                "RM-121: opens one team memory, with its content, by team and record id. "
+                "Only an active member of the team opens it."
+            ),
+            inputSchema={
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["team_id", "id"],
+                "properties": {
+                    "team_id": {"type": "string"},
+                    "id": {"type": "string"},
+                },
+            },
+        ),
+        Tool(
+            name="orkmind_team_memory_index",
+            description=(
+                "RM-121: the index of the team memories published to the Organization, grouped by "
+                "team: title, context, layer tags, importance and team, without the content. "
+                "Any active person of the Organization reads it."
+            ),
+            inputSchema={
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "team_id": {
+                        "type": "string",
+                        "description": "Only this team; omit it for all teams",
                     },
                 },
             },
@@ -306,7 +344,7 @@ async def _list_tools_handler(
     _ctx: Any,
     _params: PaginatedRequestParams | None,
 ) -> ListToolsResult:
-    """Handler para tools/list - retorna as 9 tools registradas."""
+    """Handler para tools/list - retorna as tools registradas."""
     return ListToolsResult(tools=_build_tools())
 
 
@@ -324,8 +362,13 @@ async def _call_tool_handler(
         args=params.arguments or {}
         result = await orkmind_brain(args.get('request')) if set(args)=={'request'} else {'state':'conflict','error':'brain.api.invalid'}
         return CallToolResult(content=[TextContent(type='text',text=json.dumps(result))])
-    if params.name == "orkmind_team_memory_list":
-        result = await _team_memory_list(params.arguments or {})
+    if params.name in _TEAM_MEMORY_TOOLS:
+        try:
+            result = await _TEAM_MEMORY_TOOLS[params.name](params.arguments or {})
+        except ValueError as refusal:
+            return CallToolResult(
+                content=[TextContent(type="text", text=str(refusal))], is_error=True
+            )
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(result))])
     assert _layer is not None, "SemanticLayer nao inicializado"
     result = await _handle_tool(_layer, params.name, params.arguments or {})
@@ -334,32 +377,93 @@ async def _call_tool_handler(
     )
 
 
-async def _team_memory_list(arguments: dict[str, Any]) -> dict[str, Any]:
-    """Opens the team store on the configured database for one call.
+# The tools below use a synchronous connection, so the whole reading, from the connection to its
+# end, runs in a thread. A slow database does not hold the other requests of the server.
 
-    The tenant is bound by configuration (ORKMIND_TEAM_TENANT), never by a tool argument, as in
-    `orkmind_brain`. Team membership is enforced by the team instance that serves the team over the
-    network; here the database login is the authority.
-    """
-    import os
 
-    import psycopg
-
-    from orkmind.store.team_memory import TeamMemoryStore
+def _require_team_arguments(
+    arguments: dict[str, Any], identifiers: set[str], optional: set[str]
+) -> None:
+    """Refuse unknown arguments and identifiers outside the contract, before any connection."""
+    from orkmind.store.team_memory_instance import _require_identifier
 
     if (
         not isinstance(arguments, dict)
-        or set(arguments) - {"team_id", "importance"}
-        or "team_id" not in arguments
+        or not identifiers <= set(arguments)
+        or set(arguments) - identifiers - optional
     ):
         raise ValueError("memory.query.invalid")
-    tenant = os.environ.get("ORKMIND_TEAM_TENANT", "")
-    if not tenant:
-        raise ValueError("memory.configuration.missing")
-    config = load_config()
-    with psycopg.connect(config.database_url, autocommit=True, connect_timeout=3) as conn:
-        return await orkmind_team_memory_list(
-            TeamMemoryStore(conn), tenant, arguments["team_id"], arguments.get("importance"))
+    for name in identifiers:
+        _require_identifier(arguments[name])
+
+
+async def _team_memory_list(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Lists the memories of a team from the configured Team instance.
+
+    The tenant and the connection come from the configuration, and the person from the login of
+    the connection. No tool argument chooses any of them.
+    """
+    from orkmind.store.team_memory_connection import configured_tenant, team_connection
+    from orkmind.store.team_memory_instance import PostgresTeamInstance
+
+    _require_team_arguments(arguments, {"team_id"}, {"importance"})
+    tenant = configured_tenant()
+
+    def read() -> dict[str, Any]:
+        with team_connection() as connection:
+            return orkmind_team_memory_list(
+                PostgresTeamInstance(connection),
+                tenant,
+                arguments["team_id"],
+                arguments.get("importance"),
+            )
+
+    return await asyncio.to_thread(read)
+
+
+async def _team_memory_get(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Opens one memory of a team, with the same configuration as `_team_memory_list`."""
+    from orkmind.store.team_memory_connection import configured_tenant, team_connection
+    from orkmind.store.team_memory_instance import PostgresTeamInstance
+
+    _require_team_arguments(arguments, {"team_id", "id"}, set())
+    tenant = configured_tenant()
+
+    def read() -> dict[str, Any]:
+        with team_connection() as connection:
+            return orkmind_team_memory_get(
+                PostgresTeamInstance(connection), tenant, arguments["team_id"], arguments["id"]
+            )
+
+    return await asyncio.to_thread(read)
+
+
+async def _team_memory_index(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Lists the published index from the configured Organization instance.
+
+    The connection to the Team instance is never opened here.
+    """
+    from orkmind.store.team_memory_connection import configured_tenant, organization_connection
+    from orkmind.store.team_memory_organization import PostgresOrganizationInstance
+
+    _require_team_arguments(arguments, {"team_id"} if "team_id" in arguments else set(), set())
+    tenant = configured_tenant()
+
+    def read() -> dict[str, Any]:
+        with organization_connection() as connection:
+            return orkmind_team_memory_index(
+                PostgresOrganizationInstance(connection), tenant, arguments.get("team_id")
+            )
+
+    return await asyncio.to_thread(read)
+
+
+# A refusal of these tools reaches the client as an error result with only its code.
+_TEAM_MEMORY_TOOLS = {
+    "orkmind_team_memory_list": _team_memory_list,
+    "orkmind_team_memory_get": _team_memory_get,
+    "orkmind_team_memory_index": _team_memory_index,
+}
 
 
 async def run_server() -> None:
