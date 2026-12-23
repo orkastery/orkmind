@@ -1,10 +1,13 @@
 """RM-121 (orkastery): a leitura das memórias do time pelas tools MCP."""
 
+import asyncio
 import json
 from pathlib import Path
+from threading import Event
 
 import psycopg
 import pytest
+import pytest_asyncio
 from mcp.types import CallToolRequestParams
 
 from orkmind.core.team_memory_access import ORGANIZATION, TEAM, InstanceDeclaration
@@ -22,6 +25,22 @@ CORPUS = json.loads(
     (Path(__file__).resolve().parents[1] / "fixtures/team-memory-v1.json").read_text()
 )
 RECORD = next(c["value"] for c in CORPUS["cases"] if c["name"] == "complete record")
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def awake_loop():
+    """Acorda o laço a cada 10 ms, também durante o encerramento das threads.
+
+    O sandbox do verify recusa o envio no socket com que uma thread acorda o laço. Sem outro
+    evento, a resposta de `asyncio.to_thread` nunca seria vista. Um `call_later` não é uma tarefa,
+    então continua valendo quando o laço cancela as tarefas e espera as threads.
+    """
+    loop = asyncio.get_running_loop()
+
+    def tick():
+        loop.call_later(0.01, tick)
+
+    tick()
 
 
 class FakeStore:
@@ -46,10 +65,9 @@ class FakeStore:
         return [RECORD]
 
 
-@pytest.mark.asyncio
-async def test_list_returns_the_documented_shape():
+def test_list_returns_the_documented_shape():
     store = FakeStore()
-    out = await orkmind_team_memory_list(store, "synthetic", RECORD["team_id"], ["mandatory"])
+    out = orkmind_team_memory_list(store, "synthetic", RECORD["team_id"], ["mandatory"])
     assert out == {
         "schema": "orkmind.team-memory-list/v1",
         "tenant_id": "synthetic",
@@ -60,18 +78,16 @@ async def test_list_returns_the_documented_shape():
     assert ("records", "synthetic", RECORD["team_id"], ["mandatory"]) in store.calls
 
 
-@pytest.mark.asyncio
-async def test_list_without_filter_passes_none():
+def test_list_without_filter_passes_none():
     store = FakeStore()
-    await orkmind_team_memory_list(store, "synthetic", RECORD["team_id"])
+    orkmind_team_memory_list(store, "synthetic", RECORD["team_id"])
     assert ("records", "synthetic", RECORD["team_id"], None) in store.calls
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("bad", [["critical"], ["crítico"], "mandatory", [1]])
-async def test_list_refuses_unknown_importance(bad):
+def test_list_refuses_unknown_importance(bad):
     with pytest.raises(ValueError, match="^memory.query.importance-invalid$"):
-        await orkmind_team_memory_list(FakeStore(), "synthetic", RECORD["team_id"], bad)
+        orkmind_team_memory_list(FakeStore(), "synthetic", RECORD["team_id"], bad)
 
 
 def test_tool_registered_in_stdio_server_without_tenant_argument():
@@ -203,6 +219,32 @@ async def test_database_failure_returns_only_the_refusal_code(
 
 
 @pytest.mark.asyncio
+@each_tool
+@pytest.mark.parametrize("step", ["connect", "query"])
+async def test_slow_database_does_not_hold_the_other_requests(connections, monkeypatch, name, step):
+    waiting, released = Event(), Event()
+
+    def slow(*_, **__):
+        waiting.set()
+        # No laço de eventos, ninguém poderia liberar esta espera.
+        assert released.wait(5), "a consulta segurou o laço de eventos"
+        raise psycopg.OperationalError(SECRET)
+
+    if step == "connect":
+        monkeypatch.setattr(psycopg, "connect", slow)
+    else:
+        monkeypatch.setattr(BrokenConnection, "execute", slow)
+    reading = asyncio.create_task(assert_refused("memory.instance.unavailable", name, CALLS[name]))
+    while not waiting.is_set() and not reading.done():
+        await asyncio.sleep(0.01)
+    # Outra chamada termina enquanto o banco ainda não respondeu.
+    await assert_refused("memory.query.invalid", name, {"other": "argument"})
+    assert not reading.done()
+    released.set()
+    await reading
+
+
+@pytest.mark.asyncio
 async def test_team_tools_take_no_identity_tenant_or_connection_argument(connections):
     schemas = {
         t.name: t.input_schema
@@ -231,8 +273,7 @@ async def test_invalid_identifier_is_refused_before_connecting(connections, bad)
     assert connections == []
 
 
-@pytest.mark.asyncio
-async def test_only_active_member_reads_through_the_tools():
+def test_only_active_member_reads_through_the_tools():
     database = InMemoryTeamDatabase(InstanceDeclaration(TEAM, "synthetic"))
     database.put_catalog(CORPUS["catalog"])
     database.put_record(RECORD)
@@ -241,17 +282,17 @@ async def test_only_active_member_reads_through_the_tools():
     member = database.connect("login-member")
     target = ("synthetic", RECORD["team_id"])
 
-    assert await orkmind_team_memory_get(member, *target, RECORD["id"]) == RECORD
-    assert (await orkmind_team_memory_list(member, *target))["records"] == [RECORD]
+    assert orkmind_team_memory_get(member, *target, RECORD["id"]) == RECORD
+    assert orkmind_team_memory_list(member, *target)["records"] == [RECORD]
     with pytest.raises(ValueError, match="^memory.record.not-found$"):
-        await orkmind_team_memory_get(member, *target, "mem-missing")
+        orkmind_team_memory_get(member, *target, "mem-missing")
 
     database.revoke_member("person-member", RECORD["team_id"])
     with pytest.raises(ValueError, match="^memory.access.forbidden$"):
-        await orkmind_team_memory_list(member, *target)
+        orkmind_team_memory_list(member, *target)
     for record_id in (RECORD["id"], "mem-missing"):
         with pytest.raises(ValueError, match="^memory.access.forbidden$"):
-            await orkmind_team_memory_get(member, *target, record_id)
+            orkmind_team_memory_get(member, *target, record_id)
 
 
 OTHER_TEAM = {**RECORD, "id": "mem-other", "team_id": "team-other", "content": "Other content."}
@@ -315,14 +356,13 @@ async def test_index_tool_returns_each_team_without_content(
     assert connections == [ORGANIZATION_DATABASE]
 
 
-@pytest.mark.asyncio
-async def test_only_active_person_of_the_organization_reads_the_index_tool(organization):
+def test_only_active_person_of_the_organization_reads_the_index_tool(organization):
     reader = organization.connect("login-reader")
-    assert (await orkmind_team_memory_index(reader, "synthetic", "team-missing"))["teams"] == []
+    assert orkmind_team_memory_index(reader, "synthetic", "team-missing")["teams"] == []
 
     organization.deactivate_person("person-reader")
     for login in ("login-reader", "login-unknown"):
         instance = organization.connect(login)
         with pytest.raises(ValueError, match="^memory.access.forbidden$"):
-            await orkmind_team_memory_index(instance, "synthetic")
+            orkmind_team_memory_index(instance, "synthetic")
         assert instance.reads == []

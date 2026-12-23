@@ -8,10 +8,21 @@ CREATE TABLE IF NOT EXISTS team_memory_publishers (
     PRIMARY KEY (login, team_id)
 );
 
+-- A CHECK takes no subquery, so the comparison between tags lives in a function. Its search_path is
+-- fixed because it runs with the one of whoever writes.
+CREATE OR REPLACE FUNCTION team_memory_distinct_tags(tags jsonb) RETURNS boolean
+    LANGUAGE sql IMMUTABLE SET search_path = pg_catalog
+    AS $$
+        SELECT CASE WHEN jsonb_typeof(tags) = 'array' THEN
+            (SELECT count(*) = count(DISTINCT tag) FROM jsonb_array_elements(tags) AS tag)
+        ELSE false END
+    $$;
+
 -- The team is part of both keys: two teams may use the same id and name the same item differently.
 -- The checks refuse anything outside the contract, because a publisher may write without the
 -- service. Only the title is free text: every other string is an identifier. The predicates are
--- strict, so a missing field is an error, `@@` gives null and IS TRUE refuses it.
+-- strict, so a missing field is an error, `@@` gives null and IS TRUE refuses it. The title needs
+-- one character that is not white space, listed as in the service because `\s` varies by locale.
 CREATE TABLE IF NOT EXISTS team_memory_index (
     tenant_id  text        NOT NULL,
     team_id    text        NOT NULL,
@@ -29,6 +40,8 @@ CREATE TABLE IF NOT EXISTS team_memory_index (
         AND entry ->> 'importance' IN ('low','medium','important','mandatory')
         AND jsonb_typeof(entry -> 'title') = 'string'
         AND char_length(entry ->> 'title') BETWEEN 1 AND 160
+        AND entry ->> 'title' ~ '[^\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]'
+        AND entry #>> '{context,kind}' IN ('system','platform','component','environment','team')
         AND entry @@ 'strict $.layer_tags.size() >= 1 && $.layer_tags.size() <= 30
             && exists($.context.kind) && exists($.context.id) && exists($.layer_tags[*].layer)
             && exists($.layer_tags[*].context.kind) && exists($.layer_tags[*].context.id)
@@ -37,7 +50,12 @@ CREATE TABLE IF NOT EXISTS team_memory_index (
             && !exists($.layer_tags[*].context.keyvalue() ? (@.key != "kind" && @.key != "id"))
             && !exists($.context.* ? (@.type() != "string"))
             && !exists($.layer_tags[*].layer ? (@.type() != "string"))
-            && !exists($.layer_tags[*].context.* ? (@.type() != "string"))'
+            && !exists($.layer_tags[*].context.* ? (@.type() != "string"))
+            && !exists($.layer_tags[*].layer ? (@ != "architecture" && @ != "engineering"
+                && @ != "factory"))
+            && !exists($.layer_tags[*].context.kind ? (@ != "system" && @ != "platform"
+                && @ != "component" && @ != "environment" && @ != "team"))'
+        AND team_memory_distinct_tags(entry -> 'layer_tags')
         AND (entry - 'title') @@ 'strict !exists($.** ? (@.type() == "string"
             && !(@ like_regex "^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159}$")))'
     ) IS TRUE)

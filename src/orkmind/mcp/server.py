@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -376,6 +377,10 @@ async def _call_tool_handler(
     )
 
 
+# The tools below use a synchronous connection, so the whole reading, from the connection to its
+# end, runs in a thread. A slow database does not hold the other requests of the server.
+
+
 def _require_team_arguments(
     arguments: dict[str, Any], identifiers: set[str], optional: set[str]
 ) -> None:
@@ -403,13 +408,17 @@ async def _team_memory_list(arguments: dict[str, Any]) -> dict[str, Any]:
 
     _require_team_arguments(arguments, {"team_id"}, {"importance"})
     tenant = configured_tenant()
-    with team_connection() as connection:
-        return await orkmind_team_memory_list(
-            PostgresTeamInstance(connection),
-            tenant,
-            arguments["team_id"],
-            arguments.get("importance"),
-        )
+
+    def read() -> dict[str, Any]:
+        with team_connection() as connection:
+            return orkmind_team_memory_list(
+                PostgresTeamInstance(connection),
+                tenant,
+                arguments["team_id"],
+                arguments.get("importance"),
+            )
+
+    return await asyncio.to_thread(read)
 
 
 async def _team_memory_get(arguments: dict[str, Any]) -> dict[str, Any]:
@@ -419,10 +428,14 @@ async def _team_memory_get(arguments: dict[str, Any]) -> dict[str, Any]:
 
     _require_team_arguments(arguments, {"team_id", "id"}, set())
     tenant = configured_tenant()
-    with team_connection() as connection:
-        return await orkmind_team_memory_get(
-            PostgresTeamInstance(connection), tenant, arguments["team_id"], arguments["id"]
-        )
+
+    def read() -> dict[str, Any]:
+        with team_connection() as connection:
+            return orkmind_team_memory_get(
+                PostgresTeamInstance(connection), tenant, arguments["team_id"], arguments["id"]
+            )
+
+    return await asyncio.to_thread(read)
 
 
 async def _team_memory_index(arguments: dict[str, Any]) -> dict[str, Any]:
@@ -435,10 +448,14 @@ async def _team_memory_index(arguments: dict[str, Any]) -> dict[str, Any]:
 
     _require_team_arguments(arguments, {"team_id"} if "team_id" in arguments else set(), set())
     tenant = configured_tenant()
-    with organization_connection() as connection:
-        return await orkmind_team_memory_index(
-            PostgresOrganizationInstance(connection), tenant, arguments.get("team_id")
-        )
+
+    def read() -> dict[str, Any]:
+        with organization_connection() as connection:
+            return orkmind_team_memory_index(
+                PostgresOrganizationInstance(connection), tenant, arguments.get("team_id")
+            )
+
+    return await asyncio.to_thread(read)
 
 
 # A refusal of these tools reaches the client as an error result with only its code.

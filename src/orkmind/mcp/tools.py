@@ -209,7 +209,7 @@ def _entry_to_dict(entry: MemoryEntry) -> dict[str, Any]:
     return data
 
 
-async def orkmind_team_memory_list(
+def orkmind_team_memory_list(
     instance: Any,
     tenant_id: str,
     team_id: str,
@@ -231,7 +231,7 @@ async def orkmind_team_memory_list(
     }
 
 
-async def orkmind_team_memory_get(
+def orkmind_team_memory_get(
     instance: Any, tenant_id: str, team_id: str, record_id: str
 ) -> dict[str, Any]:
     """RM-121 F2 (orkastery): one team memory with its content, for an active member of the team.
@@ -243,7 +243,7 @@ async def orkmind_team_memory_get(
     return open_team_record(instance, tenant_id, team_id, record_id)
 
 
-async def orkmind_team_memory_index(
+def orkmind_team_memory_index(
     instance: Any, tenant_id: str, team_id: Optional[str] = None
 ) -> dict[str, Any]:
     """RM-121 F2 (orkastery): the index published by the teams, without the content.

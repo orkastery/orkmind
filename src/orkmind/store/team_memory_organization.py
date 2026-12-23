@@ -17,6 +17,7 @@ from psycopg.types.json import Jsonb
 
 from orkmind.core.team_memory import IMPORTANCES
 from orkmind.core.team_memory_access import ORGANIZATION
+from orkmind.core.team_memory_index import validate_index_entry
 from orkmind.store.team_memory_instance import (
     InstanceOperations,
     PostgresInstance,
@@ -43,6 +44,8 @@ class PostgresOrganizationInstance(PostgresInstance):
             empty = {"team_id": row["team_id"], "catalog": [], "entries": []}
             groups.setdefault(row["team_id"], empty)[row["part"]].append(row["value"])
         for group in groups.values():
+            # A publisher writes without the service: what leaves here obeys the contract too.
+            group["entries"] = [validate_index_entry(entry) for entry in group["entries"]]
             group["catalog"].sort(key=lambda i: (i["kind"], i["id"]))
             group["entries"].sort(key=lambda e: (-IMPORTANCES.index(e["importance"]), e["id"]))
         return [groups[team] for team in sorted(groups)]

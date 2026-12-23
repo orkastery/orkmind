@@ -18,6 +18,7 @@ from orkmind.core.team_memory_index import (
     index_entry_from_record,
     validate_index_entry,
 )
+from orkmind.store.team_memory_organization import PostgresOrganizationInstance
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/gerar_contrato_team_memory.py"
@@ -82,7 +83,7 @@ def test_entry_requires_every_field(field):
     refused(validate_index_entry, entry)
 
 
-@pytest.mark.parametrize(
+OUTSIDE_THE_CONTRACT = pytest.mark.parametrize(
     "change",
     [
         {"schema": "orkmind.team-memory-record/v1"},
@@ -94,13 +95,43 @@ def test_entry_requires_every_field(field):
         {"layer_tags": [{**RECORD["layer_tags"][0], "content": "x"}]},
         {"context": {**RECORD["context"], "content": "x"}},
         {"context": {"kind": "project", "id": "prod-example"}},
+        {"layer_tags": [{**RECORD["layer_tags"][0], "layer": "security"}]},
         {"team_id": ""},
         {"id": 7},
     ],
     ids=lambda c: json.dumps(c)[:50],
 )
+
+
+@OUTSIDE_THE_CONTRACT
 def test_entry_refuses_values_outside_the_contract(change):
     refused(validate_index_entry, {**index_entry_from_record(RECORD), **change})
+
+
+class StoredEntries:
+    """Uma conexão que devolve as entradas como se já estivessem na base da Organização."""
+
+    autocommit = True
+
+    def __init__(self, *entries):
+        self._rows = [
+            {"team_id": RECORD["team_id"], "part": "entries", "value": entry} for entry in entries
+        ]
+
+    def execute(self, *_):
+        return self
+
+    def fetchall(self):
+        return self._rows
+
+
+@OUTSIDE_THE_CONTRACT
+def test_reading_refuses_a_stored_entry_outside_the_contract(change):
+    valid = index_entry_from_record(RECORD)
+    [group] = PostgresOrganizationInstance(StoredEntries(valid)).list_index("synthetic")
+    assert group["entries"] == [valid]
+    instance = PostgresOrganizationInstance(StoredEntries(valid, {**valid, **change}))
+    refused(instance.list_index, "synthetic")
 
 
 @pytest.mark.parametrize("value", [None, "texto", [RECORD]], ids=["none", "text", "list"])

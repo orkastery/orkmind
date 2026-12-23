@@ -134,7 +134,7 @@ guarde a senha no `~/.pgpass`, com permissão `0600`.
    ```sql
    CREATE ROLE operacao_org LOGIN;
    CREATE ROLE publicacao_alfa LOGIN;
-   CREATE ROLE login_bruno LOGIN;
+   CREATE ROLE login_ana LOGIN;
    CREATE DATABASE indice_org OWNER operacao_org;
    ```
 
@@ -146,7 +146,7 @@ guarde a senha no `~/.pgpass`, com permissão `0600`.
 
    orkmind team-memory declare --instance organization
    orkmind team-memory add-publisher --login publicacao_alfa --team time-alfa
-   orkmind team-memory add-reader --login login_bruno --person bruno
+   orkmind team-memory add-reader --login login_ana --person ana
    ```
 
 ## Publicar o índice de um time
@@ -251,7 +251,7 @@ nunca aparece, porque pode conter a conexão ou o conteúdo de uma memória.
 | `memory.instance.conflict` | `declare` numa base com outro tipo, outro tenant ou registros de outro tenant | Usar outra base |
 | `memory.instance.unavailable` | A conexão ou o banco falhou | Conferir a conexão, a senha e o log do PostgreSQL |
 | `memory.login.unrestricted` | O login a cadastrar não é limitado pelas regras por linha | Usar um login comum |
-| `memory.index.invalid` | Uma memória não gera uma entrada válida do índice | Conferir a memória e os itens do catálogo que ela cita |
+| `memory.index.invalid` | Uma memória não gera uma entrada válida do índice, ou uma entrada guardada está fora do contrato | Conferir a memória e os itens do catálogo que ela cita, ou pedir à operação da Organização que remova a entrada |
 | `memory.publish.source-forbidden` | O login do Time não vê o time inteiro | Publicar com o login de operação do Time |
 | `memory.publish.forbidden` | O login da Organização não publica esse time | Cadastrar com `add-publisher` |
 | `memory.publish.team-unknown` | O time não está no catálogo da instância do Time | Gravar o time no catálogo |

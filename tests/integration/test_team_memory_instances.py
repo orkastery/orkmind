@@ -5,6 +5,7 @@ serviço, iguais nas duas versões, ficam em `tests/unit/test_team_memory_instan
 """
 
 import json
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
@@ -684,6 +685,8 @@ def test_publication_holds_the_lock_of_the_team(published):
 ENTRY = index_entry_from_record(RECORD_A)
 TAG = ENTRY["layer_tags"][0]
 FREE_TEXT = "Content sent by mistake."
+# Todo caractere que o serviço trata como espaço no título.
+WHITE_SPACE = "".join(c for c in map(chr, range(sys.maxunicode + 1)) if c.isspace())
 
 
 @pytest.mark.parametrize(
@@ -698,6 +701,8 @@ FREE_TEXT = "Content sent by mistake."
         {"tenant_id": "another"},
         {"importance": "critical"},
         {"title": ""},
+        {"title": " "},
+        {"title": WHITE_SPACE},
         {"title": "x" * 161},
         {"title": {"content": FREE_TEXT}},
         {"title": None},
@@ -705,17 +710,21 @@ FREE_TEXT = "Content sent by mistake."
         {"context": FREE_TEXT},
         {"context": [ENTRY["context"]]},
         {"context": {"kind": "system"}},
+        {"context": {**ENTRY["context"], "kind": "project"}},
         {"context": {**ENTRY["context"], "content": "text"}},
         {"context": {**ENTRY["context"], "id": FREE_TEXT}},
         {"context": {**ENTRY["context"], "id": "x" * 161}},
         {"context": {**ENTRY["context"], "id": {FREE_TEXT: "text"}}},
         {"layer_tags": []},
+        {"layer_tags": [TAG, TAG]},
         {"layer_tags": [TAG] * 31},
         {"layer_tags": TAG},
         {"layer_tags": [TAG, FREE_TEXT]},
         {"layer_tags": [TAG, {"layer": "factory"}]},
         {"layer_tags": [TAG, {**TAG, "content": "text"}]},
         {"layer_tags": [TAG, {**TAG, "layer": 1}]},
+        {"layer_tags": [{**TAG, "layer": "security"}]},
+        {"layer_tags": [TAG, {**TAG, "context": {**TAG["context"], "kind": "project"}}]},
         {"layer_tags": [TAG, {**TAG, "context": {"kind": "system"}}]},
         {"layer_tags": [TAG, {**TAG, "context": {**TAG["context"], "content": "text"}}]},
         {"layer_tags": [TAG, {**TAG, "context": {**TAG["context"], "id": FREE_TEXT}}]},
@@ -879,7 +888,7 @@ class InMemoryInstances:
             INDEX: (orkmind_team_memory_index, self.organization),
         }[tool]
         try:
-            return await function(database.connect(login), TENANT, *arguments)
+            return function(database.connect(login), TENANT, *arguments)
         except ValueError as refusal:
             return str(refusal)
 
