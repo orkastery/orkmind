@@ -46,6 +46,11 @@ OPERATIONS = [
     (("declare", "--instance", ORGANIZATION), ORGANIZATION, ("declare",)),
     (("add-person", *LOGIN, *PERSON), TEAM, ("add_person", LOGIN[1], PERSON[1])),
     (
+        ("rename-person", *PERSON, "--new-person", "github:github.com/42"),
+        TEAM,
+        ("rename_person", PERSON[1], "github:github.com/42"),
+    ),
+    (
         ("deactivate-person", "--instance", TEAM, *PERSON),
         TEAM,
         ("deactivate_person", PERSON[1]),
@@ -133,17 +138,22 @@ def test_commands_take_only_the_documented_options():
     assert options == {
         "declare": ["--instance"],
         "add-person": ["--login", "--person"],
+        "rename-person": ["--new-person", "--person"],
         "deactivate-person": ["--instance", "--person"],
         "add-member": ["--person", "--profile", "--team"],
         "revoke-member": ["--person", "--team"],
+        "add-machine": [],
+        "revoke-machine": ["--machine"],
+        "request": [],
         "add-reader": ["--login", "--person"],
         "add-publisher": ["--login", "--team"],
         "revoke-publisher": ["--login", "--team"],
         "publish": ["--team"],
     }
     assert group.params == []
-    # Todo comando está nos testes parametrizados deste arquivo.
-    assert {arguments[0] for arguments, _ in COMMANDS} == set(group.commands)
+    # Todo comando está nos testes parametrizados deste arquivo ou em `test_team_identity_cli.py`.
+    identity = {"add-machine", "revoke-machine", "request"}
+    assert {arguments[0] for arguments, _ in COMMANDS} | identity == set(group.commands)
 
 
 @each_command
