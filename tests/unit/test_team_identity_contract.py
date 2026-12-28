@@ -8,6 +8,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -18,11 +19,17 @@ from orkmind.core.company_brain import digest
 from orkmind.core.team_identity import (
     ADAPTER,
     MACHINE_ADAPTER,
+    MAX_INPUT_BYTES,
+    OPERATIONS,
     REFUSALS,
     REGISTRATION_ADAPTER,
     REQUEST_ADAPTER,
+    IdentityCheck,
+    MemorySubmit,
     identity_contract_schema,
     machine_id_of,
+    read_registration,
+    read_request,
     request_hash,
     signature_matches,
     signed_text,
@@ -256,3 +263,172 @@ def test_memory_submit_requires_an_object(payload):
     assert not conforms(REQUEST_ADAPTER, {**SUBMIT, "payload": payload})
     # O conteúdo do registro tem recusas próprias e não é conferido aqui.
     assert conforms(REQUEST_ADAPTER, {**SUBMIT, "payload": {"any": 1}})
+
+
+FORM_REFUSALS = {
+    "memory.identity.registration-invalid",
+    "memory.identity.request-invalid",
+    "memory.identity.person-missing",
+    "memory.identity.machine-missing",
+    "memory.identity.signature-missing",
+    "memory.identity.operation-unsupported",
+}
+
+
+def raw_of(document, **fields):
+    """O documento em bytes. Cada valor de `fields` entra como texto JSON, sem conferência."""
+    text = json.dumps({**document, **{name: f"<{name}>" for name in fields}}, ensure_ascii=False)
+    for name, value in fields.items():
+        text = text.replace(f'"<{name}>"', value)
+    return text.encode()
+
+
+def without(document, *fields):
+    return {k: v for k, v in document.items() if k not in fields}
+
+
+def nested(levels):
+    return "[" * levels + "]" * levels
+
+
+def padded(document, size):
+    return raw_of(document).ljust(size)
+
+
+# Entrada que não é um objeto JSON legível, igual para os dois leitores: (nome, bytes).
+def unreadable(document, field):
+    return [
+        ("empty", b""),
+        ("not JSON", b"{"),
+        ("two documents", raw_of(document) * 2),
+        ("null", b"null"),
+        ("text", b'"x"'),
+        ("list", b"[" + raw_of(document) + b"]"),
+        ("NaN", raw_of(document, **{field: "NaN"})),
+        ("Infinity", raw_of(document, **{field: "Infinity"})),
+        ("-Infinity", raw_of(document, **{field: '{"x": -Infinity}'})),
+        ("1e999", raw_of(document, **{field: '{"x": 1e999}'})),
+        ("-1e999", raw_of(document, **{field: '{"x": -1e999}'})),
+        ("integer with 5,000 digits", raw_of(document, **{field: '{"x": ' + "9" * 5000 + "}"})),
+        ("60,000 levels", raw_of(document, **{field: nested(60_000)})),
+        ("60,000 levels never closed", b"[" * 60_000),
+        ("invalid UTF-8", raw_of(document, **{field: '"@"'}).replace(b"@", b"\xff")),
+        ("surrogate in UTF-8", raw_of(document, **{field: '"@"'}).replace(b"@", b"\xed\xa0\x80")),
+        ("UTF-16", raw_of(document).decode().encode("utf-16")),
+        ("byte order mark", b"\xef\xbb\xbf" + raw_of(document)),
+        ("one byte above the limit", padded(document, 262_145)),
+    ]
+
+
+# Objeto JSON legível que não pode ser guardado, também igual para os dois leitores.
+def unstorable(document, field):
+    texts = [
+        ("33 levels", '{"x": ' + nested(31) + "}"),
+        ("300 levels", '{"x": ' + nested(300) + "}"),
+        ("U+0000 in a value", '{"x": "a\\u0000"}'),
+        ("U+0000 in a key", '{"a\\u0000": 1}'),
+        ("lone surrogate in a value", '{"x": ["\\ud83d"]}'),
+        ("lone surrogate in a key", '{"x": [{"\\ude42": 1}]}'),
+        ("surrogates in the wrong order", '{"x": "\\ude42\\ud83d"}'),
+    ]
+    return [(name, raw_of(document, **{field: text})) for name, text in texts]
+
+
+REQUEST_INVALID = "memory.identity.request-invalid"
+REGISTRATION_INVALID = "memory.identity.registration-invalid"
+PERSON_MISSING = "memory.identity.person-missing"
+UNSUPPORTED = "memory.identity.operation-unsupported"
+NO_PERSON = without(SUBMIT, "person_id")
+
+# (nome, leitor, bytes, motivo); sem motivo, o leitor devolve o documento.
+FORM_CASES = [
+    ("registration", read_registration, raw_of(REGISTRATION), None),
+    ("identity check", read_request, raw_of(CHECK), None),
+    ("memory submit", read_request, raw_of(SUBMIT), None),
+    ("registration at the limit", read_registration, padded(REGISTRATION, 262_144), None),
+    ("request at the limit", read_request, padded(SUBMIT, 262_144), None),
+    ("32 levels", read_request, raw_of(SUBMIT, payload='{"x": ' + nested(30) + "}"), None),
+    ("surrogate pair", read_request, raw_of(SUBMIT, payload='{"\\ud83d\\ude42": 1}'), None),
+    *[
+        (f"registration: {name}", read_registration, raw, REGISTRATION_INVALID)
+        for name, raw in unreadable(REGISTRATION, "evidence")
+    ],
+    *[
+        (f"registration: {name}", read_registration, raw, REGISTRATION_INVALID)
+        for name, raw in unstorable(REGISTRATION, "evidence")
+    ],
+    ("registration is a request", read_registration, raw_of(CHECK), REGISTRATION_INVALID),
+    # Regra 1, inclusive quando a pessoa também falta.
+    *[
+        (f"request: {name}", read_request, raw, REQUEST_INVALID)
+        for name, raw in unreadable(SUBMIT, "payload")
+    ],
+    *[
+        (f"no person and {name}", read_request, raw, REQUEST_INVALID)
+        for name, raw in unreadable(NO_PERSON, "payload")
+    ],
+    ("request is a registration", read_request, raw_of(REGISTRATION), REQUEST_INVALID),
+    ("no schema or person", read_request, raw_of(without(NO_PERSON, "schema")), REQUEST_INVALID),
+    ("schema as a list", read_request, raw_of(NO_PERSON, schema="[]"), REQUEST_INVALID),
+    # Regras 2 a 4: o que falta vem antes do resto da forma.
+    *[
+        (f"{field} {name}", read_request, raw_of({**SUBMIT, **broken}, **{field: text}), reason)
+        for field, reason, broken in [
+            ("person_id", PERSON_MISSING, {"machine_id": "", "signature": ""}),
+            ("machine_id", "memory.identity.machine-missing", {"signature": "", "operation": "x"}),
+            ("signature", "memory.identity.signature-missing", {"operation": "x", "extra": 1}),
+        ]
+        for name, text in [("null", "null"), ("empty", '""')]
+    ],
+    *[
+        (f"no person and {name}", read_request, raw, PERSON_MISSING)
+        for name, raw in unstorable(NO_PERSON, "payload")
+    ],
+    # Um valor presente de outro tipo não é falta: cai na regra 6.
+    ("person_id zero", read_request, raw_of(SUBMIT, person_id="0"), REQUEST_INVALID),
+    ("person_id as a list", read_request, raw_of(SUBMIT, person_id="[]"), REQUEST_INVALID),
+    ("person_id as U+0000", read_request, raw_of(SUBMIT, person_id='"\\u0000"'), REQUEST_INVALID),
+    # Regra 5, antes da regra 6.
+    *[
+        (f"unknown operation and {name}", read_request, raw, UNSUPPORTED)
+        for name, raw in unstorable({**SUBMIT, "operation": "memory.approve"}, "payload")
+    ],
+    ("empty operation", read_request, raw_of(SUBMIT, operation='""'), UNSUPPORTED),
+    ("null operation", read_request, raw_of(SUBMIT, operation="null"), REQUEST_INVALID),
+    # Regra 6.
+    *[
+        (f"request: {name}", read_request, raw, REQUEST_INVALID)
+        for name, raw in unstorable(SUBMIT, "payload")
+    ],
+    # O corpus. Motivo de regra posterior só aparece com a instância: aqui a forma passa.
+    *[
+        (
+            f"corpus: {case['name']}",
+            read_registration if case["name"].startswith("registration") else read_request,
+            json.dumps(case["value"], ensure_ascii=True).encode(),
+            case["reason"] if case["reason"] in FORM_REFUSALS else None,
+        )
+        for case in CORPUS["cases"]
+    ],
+]
+
+
+@pytest.mark.parametrize(
+    ("reader", "raw", "reason"), [case[1:] for case in FORM_CASES], ids=[c[0] for c in FORM_CASES]
+)
+def test_form_rules_use_only_the_bytes(reader, raw, reason):
+    if reason is None:
+        assert reader(raw) == json.loads(raw)
+        return
+    with pytest.raises(Exception) as refused:
+        reader(raw)
+    # Só o código: nem outro tipo de erro, nem mensagem interna, nem trecho da entrada.
+    assert type(refused.value) is ValueError
+    assert refused.value.args == (reason,)
+    assert refused.value.__context__ is None
+
+
+def test_form_limits_and_operations_are_the_ones_of_the_contract():
+    assert MAX_INPUT_BYTES == 262_144
+    operations = [m.model_fields["operation"].annotation for m in (IdentityCheck, MemorySubmit)]
+    assert tuple(v for annotation in operations for v in get_args(annotation)) == OPERATIONS

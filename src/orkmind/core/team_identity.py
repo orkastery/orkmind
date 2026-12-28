@@ -10,11 +10,14 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
+import math
+import re
 from typing import Annotated, Any, Literal, Union
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from pydantic import AfterValidator, Field, TypeAdapter, model_validator
+from pydantic import AfterValidator, Field, TypeAdapter, ValidationError, model_validator
 
 from orkmind.core.company_brain import Identifier, canonical, digest
 from orkmind.core.team_memory import Closed
@@ -44,6 +47,11 @@ REFUSALS = (
     "memory.identity.profile-mismatch",
 )
 
+OPERATIONS = ("identity.check", "memory.submit")
+
+MAX_INPUT_BYTES = 262_144
+# The document itself is the first level.
+MAX_DEPTH = 32
 MAX_SAFE_INTEGER = 9007199254740991
 # SPKI DER of an Ed25519 key: these 12 bytes, then the 32 of the key.
 SPKI_PREFIX = bytes.fromhex("302a300506032b6570032100")
@@ -200,3 +208,96 @@ def signature_matches(document: dict[str, Any], public_key: str) -> bool:
     except (InvalidSignature, ValueError):
         return False
     return True
+
+
+def _finite(number: str) -> float:
+    value = float(number)
+    if math.isinf(value):  # `1e999` is valid JSON, but `canonical` cannot write it back.
+        raise ValueError("number out of range")
+    return value
+
+
+def _no_constant(name: str) -> None:
+    raise ValueError("NaN and Infinity are not JSON")
+
+
+def _read_object(raw: bytes) -> dict[str, Any] | None:
+    """The JSON object in `raw`, or None when there is none that can be read."""
+    if len(raw) > MAX_INPUT_BYTES:
+        return None
+    try:
+        # Decoded here because `json.loads` guesses UTF-16 and UTF-32 when it gets bytes.
+        value = json.loads(raw.decode("utf-8"), parse_float=_finite, parse_constant=_no_constant)
+    except (ValueError, RecursionError):  # ValueError includes an integer with too many digits.
+        return None
+    return value if isinstance(value, dict) else None
+
+
+# After `json.loads`, a valid pair is one character: any surrogate left has no pair.
+_UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
+
+
+def _storable(document: dict[str, Any]) -> bool:
+    """Whether the nesting is within the limit and no text has U+0000 or a lone surrogate.
+
+    Not recursive, because the nesting is chosen by who sends the document.
+    """
+    pending: list[tuple[Any, int]] = [(document, 1)]
+    while pending:
+        value, depth = pending.pop()
+        if isinstance(value, str):
+            if _UNSTORABLE.search(value):
+                return False
+        elif isinstance(value, (dict, list)):
+            if depth > MAX_DEPTH:
+                return False
+            if isinstance(value, dict):
+                pending.extend((key, depth + 1) for key in value)
+                value = value.values()
+            pending.extend((item, depth + 1) for item in value)
+    return True
+
+
+def _well_formed(adapter: TypeAdapter[Any], document: dict[str, Any]) -> bool:
+    if not _storable(document):
+        return False
+    try:
+        adapter.validate_python(document)
+    except ValidationError:
+        return False
+    return True
+
+
+def read_registration(raw: bytes) -> dict[str, Any]:
+    """The registration in `raw`, or ValueError(<reason>): rule 1 of `add-machine`.
+
+    Uses only the bytes. The signature and the evidence are checked later, with the instance.
+    """
+    registration = _read_object(raw)
+    if registration is None or not _well_formed(REGISTRATION_ADAPTER, registration):
+        raise ValueError("memory.identity.registration-invalid")
+    return registration
+
+
+def read_request(raw: bytes) -> dict[str, Any]:
+    """The request in `raw`, or ValueError(<reason>): rules 1 to 6 of the request, in order.
+
+    Uses only the bytes. The first rule that fails decides the reason, so the refusal names the
+    missing person, machine or signature before the rest of the form.
+    """
+    request = _read_object(raw)
+    if request is None or request.get("schema") != REQUEST_SCHEMA:
+        raise ValueError("memory.identity.request-invalid")
+    for field, reason in (
+        ("person_id", "memory.identity.person-missing"),
+        ("machine_id", "memory.identity.machine-missing"),
+        ("signature", "memory.identity.signature-missing"),
+    ):
+        if request.get(field) in (None, ""):
+            raise ValueError(reason)
+    operation = request.get("operation")
+    if isinstance(operation, str) and operation not in OPERATIONS:
+        raise ValueError("memory.identity.operation-unsupported")
+    if not _well_formed(REQUEST_ADAPTER, request):
+        raise ValueError("memory.identity.request-invalid")
+    return request
