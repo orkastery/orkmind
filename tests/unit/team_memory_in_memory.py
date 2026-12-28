@@ -1,4 +1,4 @@
-"""Instâncias do Time e da Organização em memória, só para os testes (RM-121 F2, D8 do PLAN).
+"""Instâncias do Time e da Organização em memória, só para os testes (RM-121 F2 e F3).
 
 As bases não filtram a leitura nem a gravação por login, ao contrário do PostgreSQL com regra por
 linha. Assim o teste mostra que a recusa vem do serviço.
@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 from contextlib import contextmanager
 
+from orkmind.core.team_identity_access import RegisteredMachine
 from orkmind.core.team_memory import IMPORTANCES, validate_catalog, validate_record
 from orkmind.core.team_memory_access import InstanceDeclaration
 
@@ -62,6 +63,8 @@ class InMemoryTeamDatabase(InMemoryDatabase):
         self.records: dict[str, dict] = {}
         self.members: dict[tuple[str, str], str] = {}
         self.operators: set[str] = set()
+        self.machines: dict[str, dict] = {}
+        self.requests: dict[str, dict] = {}
 
     def put_catalog(self, items: list[dict]) -> None:
         self.catalog = validate_catalog(items)
@@ -78,6 +81,15 @@ class InMemoryTeamDatabase(InMemoryDatabase):
 
     def revoke_member(self, person_id: str, team_id: str) -> None:
         del self.members[(person_id, team_id)]
+
+    def put_machine(self, declaration: dict) -> None:
+        self.machines[declaration["machine_id"]] = {
+            "declaration": copy.deepcopy(declaration),
+            "active": True,
+        }
+
+    def revoke_machine(self, machine_id: str) -> None:
+        self.machines[machine_id]["active"] = False
 
     def connect(self, login: str) -> InMemoryTeamInstance:
         return InMemoryTeamInstance(self, login)
@@ -131,6 +143,30 @@ class InMemoryTeamInstance(InMemoryInstance):
         if record is None or (record["tenant_id"], record["team_id"]) != (tenant_id, team_id):
             return None
         return copy.deepcopy(record)
+
+    def machine(self, person_id: str, machine_id: str) -> RegisteredMachine | None:
+        found = self._database.machines.get(machine_id)
+        if found is None or found["declaration"]["person_id"] != person_id:
+            return None
+        return RegisteredMachine(found["declaration"]["public_key"], found["active"])
+
+    def request_exists(self, request_id: str) -> bool:
+        return request_id in self._database.requests
+
+    def received_hash(self, person_id: str, request_id: str) -> str | None:
+        stored = self._database.requests.get(request_id)
+        if stored is None or stored["request"]["person_id"] != person_id:
+            return None
+        return stored["request_hash"]
+
+    def store_request(self, request: dict, request_hash: str) -> bool:
+        if request["request_id"] in self._database.requests:
+            return False
+        self._database.requests[request["request_id"]] = {
+            "request": copy.deepcopy(request),
+            "request_hash": request_hash,
+        }
+        return True
 
 
 class InMemoryOrganizationDatabase(InMemoryDatabase):
