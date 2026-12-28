@@ -14,16 +14,18 @@ from importlib import resources
 from typing import Any, ClassVar
 
 from psycopg import Connection, sql
-from psycopg.errors import InsufficientPrivilege
+from psycopg.errors import InsufficientPrivilege, UniqueViolation
 from psycopg.rows import dict_row
 from pydantic import TypeAdapter, ValidationError
 
 from orkmind.core.company_brain import Identifier
+from orkmind.core.team_identity import PersonId
 from orkmind.core.team_memory import PROFILES
 from orkmind.core.team_memory_access import TEAM, InstanceDeclaration, require_instance
 from orkmind.store.team_memory import TeamMemoryStore
 
 _IDENTIFIER: TypeAdapter[str] = TypeAdapter(Identifier)
+_PERSON_ID: TypeAdapter[str] = TypeAdapter(PersonId)
 
 _CONTROL_TABLES = ("team_memory_instance", "team_memory_people", "team_memory_members")
 _IDENTITY_SCRIPT = "team_memory_identity_v1.sql"
@@ -44,6 +46,15 @@ def _require_identifier(value: object) -> None:
         _IDENTIFIER.validate_python(value, strict=True)
     except ValidationError:
         raise ValueError("memory.query.invalid") from None
+
+
+def _is_contract_person(person_id: object) -> bool:
+    """Whether the id has the form that `orkmind.team-identity/v1` requires of a person."""
+    try:
+        _PERSON_ID.validate_python(person_id, strict=True)
+    except ValidationError:
+        return False
+    return True
 
 
 class PostgresInstance:
@@ -338,6 +349,34 @@ class TeamOperations(InstanceOperations):
             # Also when nothing changed: 0.6.0 may have registered the person.
             self._grant_identity(login)
             return result
+
+    def rename_person(self, person_id: str, new_person_id: str) -> str:
+        """Give a person registered by 0.6.0 the id that the identity contract requires.
+
+        Only an id outside the form of the contract can be left: it never had a machine or a
+        request, so nothing signed changes hands. The login and the memberships stay as they are,
+        with the date of each membership, and the records keep the author they were stored with.
+        """
+        _require_identifier(person_id)
+        if _is_contract_person(person_id) or not _is_contract_person(new_person_id):
+            raise ValueError("memory.query.invalid")
+        with self._operation():
+            if not self._has_identity():
+                raise ValueError("memory.instance.undeclared")
+            self._person(person_id)
+            try:
+                # One statement: the foreign key of the memberships is checked when it ends.
+                self.connection.execute(
+                    "WITH members AS (UPDATE team_memory_members SET person_id = %(new)s"
+                    " WHERE person_id = %(person)s)"
+                    " UPDATE team_memory_people SET person_id = %(new)s, updated_at = now()"
+                    " WHERE person_id = %(person)s",
+                    {"person": person_id, "new": new_person_id},
+                )
+            except UniqueViolation:
+                # The new id is of someone else, active or not.
+                raise ValueError("memory.query.invalid") from None
+            return "atualizado"
 
     def add_member(self, person_id: str, team_id: str, profile: str) -> str:
         """Give the person an active membership in the team, or change its profile.

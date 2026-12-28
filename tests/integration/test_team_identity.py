@@ -576,6 +576,169 @@ def test_repeated_registration_gives_what_the_previous_version_did_not(team):
     assert exists(instance.connection, OTHER_ID) is False
 
 
+# Teste com banco 6, a parte da troca de id.
+OLD_ID = "maria.exemplo"
+NEW_ID = "github:github.com/9000000000000005"
+OLD_RECORD = {
+    **RECORD,
+    "id": "memoria-antiga",
+    "author": {**RECORD["author"], "person_id": OLD_ID},
+}
+
+
+@pytest.fixture
+def legacy(previous):
+    """A base da 0.6.0 com uma pessoa de id antigo, um vínculo ativo, um revogado e uma memória."""
+    execute = previous.connection.execute
+    login = previous.logins["unknown"]
+    execute(
+        "INSERT INTO team_memory_people (person_id, login, updated_at)"
+        " VALUES (%s, %s, '2026-01-01')",
+        (OLD_ID, login),
+    )
+    for team_id, profile, active in (
+        (TEAM_ID, "maintainer", True),
+        (OTHER_TEAM, "architect", False),
+    ):
+        execute(
+            "INSERT INTO team_memory_members (person_id, team_id, profile, active, updated_at)"
+            " VALUES (%s, %s, %s, %s, '2026-01-02')",
+            (OLD_ID, team_id, profile, active),
+        )
+    execute(f'GRANT USAGE ON SCHEMA public TO "{login}"')
+    execute(f'GRANT SELECT ON {", ".join(F2_TABLES)} TO "{login}"')
+    TeamMemoryStore(previous.connection).put_record(OLD_RECORD)
+    return previous
+
+
+def person_rows(team, person_id):
+    """Login, situação e vínculos de uma pessoa, com a data de cada vínculo."""
+    return [
+        team.connection.execute(query, (person_id,)).fetchall()
+        for query in (
+            "SELECT login, active FROM team_memory_people WHERE person_id = %s",
+            "SELECT team_id, profile, active, updated_at FROM team_memory_members"
+            " WHERE person_id = %s ORDER BY team_id",
+        )
+    ]
+
+
+@pytest.mark.parametrize("active", [True, False], ids=["active", "deactivated"])
+def test_rename_person_keeps_login_memberships_and_authors(legacy, active):
+    operations, login = legacy.operations, legacy.logins["unknown"]
+    assert operations.declare() == "atualizado"
+    if not active:
+        assert operations.deactivate_person(OLD_ID) == "atualizado"
+    member = legacy.connect("unknown")
+    before = person_rows(legacy, OLD_ID)
+    [people, members] = before
+    assert [(row["login"], row["active"]) for row in people] == [(login, active)]
+    assert {(m["team_id"], m["profile"], m["active"]) for m in members} == {
+        (TEAM_ID, "maintainer", True),
+        (OTHER_TEAM, "architect", False),
+    }
+    others = [person_rows(legacy, sender.person_id) for sender in legacy.senders.values()]
+    untouched = ("team_memory_instance", "team_memory_catalog", "team_memory_records")
+    stored = legacy.rows((*untouched, *IDENTITY_TABLES))
+
+    assert operations.rename_person(OLD_ID, NEW_ID) == "atualizado"
+    assert person_rows(legacy, NEW_ID) == before
+    assert person_rows(legacy, OLD_ID) == [[], []]
+    assert [person_rows(legacy, s.person_id) for s in legacy.senders.values()] == others
+    assert legacy.rows((*untouched, *IDENTITY_TABLES)) == stored
+    query = "SELECT record FROM team_memory_records WHERE id = %s"
+    [record] = _values(legacy.connection.execute(query, (OLD_RECORD["id"],)).fetchall())
+    assert record == OLD_RECORD
+
+    # A troca já feita não se repete nem se desfaz, porque o id antigo não existe mais.
+    for ids in ((OLD_ID, NEW_ID), (NEW_ID, OLD_ID)):
+        assert_refused(legacy, "memory.query.invalid", operations.rename_person, *ids)
+
+    if not active:
+        assert PostgresTeamInstance(member).active_person() is None
+        assert operations.add_person(login, NEW_ID) == "atualizado"
+    # O mesmo login continua lendo o time e passa a enviar com o id novo.
+    instance = PostgresTeamInstance(member)
+    assert instance.active_person() == NEW_ID
+    assert open_team_record(instance, TENANT, TEAM_ID, OLD_RECORD["id"]) == OLD_RECORD
+    sender = Sender(NEW_ID)
+    assert add(legacy.connection, registration_of(signed(sender))) == "criado"
+    assert answer(member, sender.check())["profile"] == "maintainer"
+    request = sender.submit(author={"profile": "maintainer"})
+    assert answer(member, request) == received(request)
+    revoked = sender.submit(request_id=OTHER_ID, team_id=OTHER_TEAM)
+    assert_refused(legacy, "memory.access.forbidden", answer, member, revoked)
+
+
+def test_rename_person_refuses_other_ids(legacy):
+    operations = legacy.operations
+    assert operations.declare() == "atualizado"
+    assert operations.deactivate_person(TEAMLESS) == "atualizado"
+    for person_id, new_person_id in (
+        (PERSON, NEW_ID),  # o id atual já tem o formato do contrato
+        (PERSON, PERSON),
+        (OLD_ID, "maria.nova"),  # o id novo não tem
+        (OLD_ID, OLD_ID),
+        (OLD_ID, "github:github.com/0"),
+        (OLD_ID, f"github:github.com/{MAX_SAFE_INTEGER + 1}"),
+        (OLD_ID, f"{NEW_ID}\n"),
+        (OLD_ID, ""),
+        (OLD_ID, None),
+        (OLD_ID, OTHER_PERSON),  # o id novo já é de alguém, com vínculo
+        (OLD_ID, TEAMLESS),  # também sem vínculo e desativado
+        ("joao.exemplo", NEW_ID),  # a pessoa não existe
+        ("joao\x00exemplo", NEW_ID),
+        ("", NEW_ID),
+    ):
+        assert_refused(
+            legacy, "memory.query.invalid", operations.rename_person, person_id, new_person_id
+        )
+    assert operations.rename_person(OLD_ID, NEW_ID) == "atualizado"
+
+
+def test_rename_person_belongs_to_the_operator_of_an_updated_instance(legacy):
+    # Como os outros comandos novos, só depois de `declare`.
+    undeclared = "memory.instance.undeclared"
+    before = legacy.rows(F2_TABLES)
+    refused(undeclared, legacy.operations.rename_person, OLD_ID, NEW_ID)
+    assert legacy.rows(F2_TABLES) == before
+    assert legacy.operations.declare() == "atualizado"
+    for name in ("a", "teamless", "unknown"):
+        operations = TeamOperations(legacy.connect(name), TENANT)
+        assert_refused(legacy, "memory.access.forbidden", operations.rename_person, OLD_ID, NEW_ID)
+    other = TeamOperations(legacy.connection, "outra-empresa")
+    assert_refused(legacy, "memory.instance.tenant-mismatch", other.rename_person, OLD_ID, NEW_ID)
+
+
+def test_rename_person_waits_for_a_simultaneous_change(legacy):
+    """O vínculo incluído durante a troca vai junto, e o id tomado durante a troca é recusado."""
+    assert legacy.operations.declare() == "atualizado"
+    first = legacy.connection
+    second = legacy.databases.connect(legacy.name, legacy.operator)
+    renaming = TeamOperations(second, TENANT)
+
+    def during(change):
+        with ThreadPoolExecutor(1) as pool:
+            with first.transaction():
+                change()
+                pending = pool.submit(renaming.rename_person, OLD_ID, NEW_ID)
+                wait_until_blocked(legacy, second)
+            return pending.result(timeout=30)
+
+    # Outra pessoa de id antigo recebe o mesmo id novo primeiro.
+    first.execute("INSERT INTO team_memory_people (person_id, login) VALUES ('joao', 'joao')")
+    before = person_rows(legacy, OLD_ID)
+    refused("memory.query.invalid", during, lambda: legacy.operations.rename_person("joao", NEW_ID))
+    assert person_rows(legacy, OLD_ID) == before
+
+    first.execute("DELETE FROM team_memory_people WHERE person_id = %s", (NEW_ID,))
+    result = during(lambda: legacy.operations.add_member(OLD_ID, "terceiro-time", "reader"))
+    assert result == "atualizado"
+    [_, members] = person_rows(legacy, NEW_ID)
+    assert {m["team_id"] for m in members} == {TEAM_ID, OTHER_TEAM, "terceiro-time"}
+    assert person_rows(legacy, OLD_ID) == [[], []]
+
+
 def answer(connection, request, tenant_id=TENANT):
     """O caminho do comando: os bytes, as regras 1 a 6 e o serviço com a conexão do login."""
     document = read_request(json.dumps(request, ensure_ascii=True).encode())
