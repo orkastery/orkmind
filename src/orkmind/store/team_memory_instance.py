@@ -25,6 +25,19 @@ from orkmind.store.team_memory import TeamMemoryStore
 
 _IDENTIFIER: TypeAdapter[str] = TypeAdapter(Identifier)
 
+_CONTROL_TABLES = ("team_memory_instance", "team_memory_people", "team_memory_members")
+_IDENTITY_SCRIPT = "team_memory_identity_v1.sql"
+_IDENTITY_TABLES = ("team_memory_machines", "team_memory_requests")
+_SENT_COLUMNS = (
+    "request_id",
+    "tenant_id",
+    "team_id",
+    "person_id",
+    "machine_id",
+    "request",
+    "request_hash",
+)
+
 
 def _require_identifier(value: object) -> None:
     try:
@@ -52,7 +65,7 @@ class PostgresInstance:
         try:
             row = self._one("SELECT kind, tenant_id FROM team_memory_instance")
         except InsufficientPrivilege:
-            # Reading is granted with the membership: this login never had one.
+            # Reading is granted when the login is registered: this one never was.
             raise ValueError("memory.access.forbidden") from None
         return InstanceDeclaration(row["kind"], row["tenant_id"]) if row else None
 
@@ -116,7 +129,7 @@ class InstanceOperations(PostgresInstance):
 
     kind: ClassVar[str]
     scripts: ClassVar[tuple[str, ...]]  # in the order they run
-    tables: ClassVar[tuple[str, ...]]  # every table of the instance
+    tables: ClassVar[tuple[str, ...]]  # those of every declared instance, all of one owner
     tenant_tables: ClassVar[tuple[str, ...]]  # those with a tenant_id in each row
 
     def __init__(self, connection: Connection[Any], tenant_id: str):
@@ -141,19 +154,18 @@ class InstanceOperations(PostgresInstance):
     def declare(self) -> str:
         """Create the tables and policies and declare the kind and the tenant of the database.
 
-        Declaring the same again changes nothing.
+        Declaring the same again only adds what an instance of a previous version does not have.
         """
         wanted = InstanceDeclaration(self.kind, self.tenant_id)
         with self._transaction():
             self._one("SELECT pg_advisory_xact_lock(hashtext('team_memory_instance'))")
             current = self.declaration()
             if current == wanted:
-                return "igual"
+                return "atualizado" if self._update_declared() else "igual"
             if current is not None:
                 raise ValueError("memory.instance.conflict")
             for script in self.scripts:
-                text = resources.files("orkmind.store").joinpath(script).read_text("utf-8")
-                self.connection.execute(text)
+                self._run_script(script)
             for table in self.tenant_tables:
                 other = sql.SQL("SELECT 1 FROM {} WHERE tenant_id <> %s LIMIT 1").format(
                     sql.Identifier(table)
@@ -165,6 +177,14 @@ class InstanceOperations(PostgresInstance):
                 (self.kind, self.tenant_id),
             )
         return "criado"
+
+    def _run_script(self, script: str) -> None:
+        text = resources.files("orkmind.store").joinpath(script).read_text("utf-8")
+        self.connection.execute(text)
+
+    def _update_declared(self) -> bool:
+        """Add what a previous version did not create. False when nothing is missing."""
+        return False
 
     def add_person(self, login: str, person_id: str) -> str:
         """Bind a login to a person, or activate again a person who was deactivated.
@@ -256,9 +276,68 @@ class TeamOperations(InstanceOperations):
     """The operator of a Team instance. Records and catalog still enter by `TeamMemoryStore`."""
 
     kind = TEAM
-    scripts = ("team_memory_v1.sql", "team_memory_instance_v1.sql", "team_memory_team_v1.sql")
+    scripts = (
+        "team_memory_v1.sql",
+        "team_memory_instance_v1.sql",
+        "team_memory_team_v1.sql",
+        _IDENTITY_SCRIPT,
+    )
     tenant_tables = ("team_memory_catalog", "team_memory_records")
-    tables = ("team_memory_instance", "team_memory_people", "team_memory_members", *tenant_tables)
+    tables = (*_CONTROL_TABLES, *tenant_tables)
+
+    def _update_declared(self) -> bool:
+        """Add the machines and the requests to an instance declared by 0.6.0.
+
+        The people already registered receive what `add_person` gives now.
+        """
+        if self._has_identity():
+            return False
+        # Whoever creates a table owns it, and the operator has to own them all.
+        owner = self._one(
+            "SELECT 1 FROM pg_class WHERE oid = 'team_memory_instance'::regclass"
+            " AND pg_get_userbyid(relowner) = current_user"
+        )
+        if owner is None:
+            raise ValueError("memory.access.forbidden")
+        self._run_script(_IDENTITY_SCRIPT)
+        # A login may have been dropped since the person was registered.
+        people = self.connection.execute(
+            "SELECT p.login FROM team_memory_people p JOIN pg_roles r ON r.rolname::text = p.login"
+        ).fetchall()
+        for person in people:
+            self._grant_identity(person["login"])
+        return True
+
+    def _has_identity(self) -> bool:
+        found = self._one("SELECT 1 WHERE to_regclass('team_memory_requests') IS NOT NULL")
+        return found is not None
+
+    def _grant_identity(self, login: str) -> None:
+        """What a registered person needs to be identified and to send requests.
+
+        The policies still refuse a request without an active machine and membership. The date of
+        receipt is not among the columns, so the sender does not choose it.
+        """
+        if not self._has_identity():
+            return
+        self._grant_reading(login, (*_CONTROL_TABLES, *_IDENTITY_TABLES))
+        self.connection.execute(
+            sql.SQL("GRANT INSERT ({}) ON team_memory_requests TO {}").format(
+                sql.SQL(", ").join(map(sql.Identifier, _SENT_COLUMNS)), sql.Identifier(login)
+            )
+        )
+        self.connection.execute(
+            sql.SQL("GRANT EXECUTE ON FUNCTION team_memory_request_exists(uuid) TO {}").format(
+                sql.Identifier(login)
+            )
+        )
+
+    def add_person(self, login: str, person_id: str) -> str:
+        with self._transaction():
+            result = super().add_person(login, person_id)
+            # Also when nothing changed: 0.6.0 may have registered the person.
+            self._grant_identity(login)
+            return result
 
     def add_member(self, person_id: str, team_id: str, profile: str) -> str:
         """Give the person an active membership in the team, or change its profile.
@@ -273,6 +352,7 @@ class TeamOperations(InstanceOperations):
             # Checked again: the login may have received a role after the person was included.
             self._require_restricted_login(login)
             self._grant_reading(login, self.tables)
+            self._grant_identity(login)
             current = self._membership(person_id, team_id)
             if current == {"profile": profile, "active": True}:
                 return "igual"

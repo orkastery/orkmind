@@ -1,4 +1,4 @@
-"""A conferência do pacote cobra os SQL e os contratos da memória do time no wheel.
+"""A conferência do pacote cobra os SQL e os contratos da memória e da identidade do time no wheel.
 
 A lista vive em `.github/scripts/conferir_pacote.py`. Fora de um checkout (o sdist não leva
 `.github/`), os testes pulam.
@@ -32,7 +32,7 @@ conferir_pacote = _carregar()
 
 
 def _do_time(nome: str) -> bool:
-    return Path(nome).name.replace("-", "_").startswith("team_memory")
+    return Path(nome).name.replace("-", "_").startswith(("team_memory", "team_identity"))
 
 
 def _arquivos_do_time() -> set[str]:
