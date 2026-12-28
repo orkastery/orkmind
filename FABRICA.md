@@ -5,6 +5,6 @@ Antes de pegar um item do roadmap: `ork roadmap reservas`.
 
 | Máquina | Thread | Modo | Fase | Runtime | Item | Espera você | Publicado | Sessão |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| — | nenhuma thread ativa | — | — |  | — | — | — | — |
+| vps | okm-rm121f3noork | #Auto | GOAL | sem despacho | — | — | 28/12 00:54 | parada desde 00:54: nenhuma sessão despachada na fase GOAL |
 
 Horários de Brasília.

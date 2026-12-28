@@ -4,6 +4,29 @@
   "por": "Julio Pessoa",
   "projeto": "orkmind",
   "versaoOrk": "0.6.28",
-  "publicadoEm": "2026-12-23T18:05:06.117Z",
-  "threads": []
+  "publicadoEm": "2026-12-28T03:54:31.204Z",
+  "threads": [
+    {
+      "id": "okm-rm121f3noork",
+      "nome": "rm121f3",
+      "modo": "#Auto",
+      "fase": "GOAL",
+      "status": "aberta",
+      "roadmap": null,
+      "branch": "ork/okm-rm121f3noork-full",
+      "atualizadaEm": "2026-12-28T03:54:30.797Z",
+      "entregue": null,
+      "esperaVoce": false,
+      "pergunta": null,
+      "paradaDesde": null,
+      "runtime": null,
+      "modelo": null,
+      "esforco": null,
+      "sessao": {
+        "viva": false,
+        "desdeEm": "2026-12-28T03:54:30.802Z",
+        "motivo": "nenhuma sessão despachada na fase GOAL"
+      }
+    }
+  ]
 }
