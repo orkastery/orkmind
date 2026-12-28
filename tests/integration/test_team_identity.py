@@ -1,24 +1,40 @@
 """RM-121 F3 (orkastery): a identidade de pessoa e máquina na instância do Time com PostgreSQL.
 
 O que só o banco prova: as tabelas de máquinas e de pedidos, a regra por linha para quem grava sem o
-serviço e a atualização de uma instância da 0.6.0. As regras do contrato, na ordem dele, ficam em
-`tests/unit/test_team_identity_service.py` e `tests/unit/test_team_identity_machines.py`.
+serviço, a atualização de uma instância da 0.6.0 e o serviço com logins e envios simultâneos reais.
+As regras do contrato, na ordem dele, ficam em `tests/unit/test_team_identity_service.py` e
+`tests/unit/test_team_identity_machines.py`.
 """
 
 import json
+import time
+from concurrent.futures import ThreadPoolExecutor
 from importlib import resources
+from threading import Barrier
 
 import pytest
 from psycopg.errors import CheckViolation, ForeignKeyViolation, InsufficientPrivilege
 from psycopg.types.json import Jsonb
 
-from orkmind.core.team_identity import request_hash
+from orkmind.core.team_identity import (
+    MAX_INPUT_BYTES,
+    MAX_SAFE_INTEGER,
+    read_registration,
+    read_request,
+    request_hash,
+    signature_matches,
+)
+from orkmind.core.team_identity_access import handle_request
 from orkmind.core.team_memory_access import open_team_record
+from orkmind.store.team_identity import PostgresMachineRegistry, PostgresRequestInstance
 from orkmind.store.team_memory import TeamMemoryStore
 from orkmind.store.team_memory_instance import PostgresTeamInstance, TeamOperations
+from orkmind.store.team_memory_organization import OrganizationOperations
 from tests.integration.team_memory_databases import disposable_databases
+from tests.unit.test_team_identity_machines import REGISTRATION, registration_of, signed
 from tests.unit.test_team_identity_service import (
     CATALOG,
+    CHECK,
     MACHINE,
     OTHER_ID,
     OTHER_PERSON,
@@ -27,6 +43,7 @@ from tests.unit.test_team_identity_service import (
     TEAM_ID,
     TENANT,
     Sender,
+    received,
     refused,
 )
 
@@ -557,3 +574,453 @@ def test_repeated_registration_gives_what_the_previous_version_did_not(team):
     assert team.operations.add_person(login, person) == "igual"
     assert instance.active_person() == person
     assert exists(instance.connection, OTHER_ID) is False
+
+
+def answer(connection, request, tenant_id=TENANT):
+    """O caminho do comando: os bytes, as regras 1 a 6 e o serviço com a conexão do login."""
+    document = read_request(json.dumps(request, ensure_ascii=True).encode())
+    return handle_request(PostgresRequestInstance(connection), tenant_id, document)
+
+
+def add(connection, registration, tenant_id=TENANT):
+    document = read_registration(json.dumps(registration, ensure_ascii=True).encode())
+    return PostgresMachineRegistry(connection).add(tenant_id, document)
+
+
+def revoke(connection, machine_id, tenant_id=TENANT):
+    return PostgresMachineRegistry(connection).revoke(tenant_id, machine_id)
+
+
+def assert_refused(team, reason, call, *args):
+    """A recusa tem só o código e não muda nada na base."""
+    before = team.rows()
+    refused(reason, call, *args)
+    assert team.rows() == before
+
+
+def stored_requests(team):
+    query = "SELECT request, request_hash FROM team_memory_requests ORDER BY request_id"
+    return [(r["request"], r["request_hash"]) for r in team.connection.execute(query).fetchall()]
+
+
+# Teste com banco 4.
+def test_first_failing_rule_decides_the_refusal_for_each_login(team):
+    """As regras 9 a 14, nas duas operações. Em cada caso falham também as seguintes."""
+    a, other = team.senders["a"], team.senders["b"]
+    member, stranger = team.connect("a"), Sender(PERSON)
+    for make in ("submit", "check"):
+        sent = getattr(a, make)()
+        broken = {**sent, "created_at": "2026-12-28T23:59:59Z", "team_id": OTHER_TEAM}
+
+        # Regra 9: login sem cadastro e quem opera a base, que não é uma pessoa.
+        for connection in (team.connect("unknown"), team.connection):
+            for request in (sent, broken):
+                assert_refused(team, "memory.identity.person-unknown", answer, connection, request)
+        # Regra 10: login de outra pessoa, com ou sem vínculo.
+        for name in ("b", "teamless", "reader"):
+            assert_refused(
+                team, "memory.identity.person-mismatch", answer, team.connect(name), broken
+            )
+        # Regra 11: máquina sem cadastro e máquina de outra pessoa.
+        for request in (
+            getattr(stranger, make)(team_id=OTHER_TEAM),
+            {**broken, "machine_id": other.machine["machine_id"]},
+        ):
+            assert_refused(team, "memory.identity.machine-unknown", answer, member, request)
+        # Regra 13.
+        assert_refused(team, "memory.identity.signature-invalid", answer, member, broken)
+        # Regra 14: sem vínculo nenhum e com vínculo só em outro time.
+        for name, team_id in (("teamless", TEAM_ID), ("b", TEAM_ID), ("a", OTHER_TEAM)):
+            request = getattr(team.senders[name], make)(team_id=team_id)
+            assert_refused(team, "memory.access.forbidden", answer, team.connect(name), request)
+
+    # Regra 12, antes da assinatura; e a pessoa desativada volta à regra 9, na mesma conexão.
+    assert revoke(team.connection, a.machine["machine_id"]) == "atualizado"
+    for request in (a.submit(), a.check(), {**a.check(), "team_id": OTHER_TEAM}):
+        assert_refused(team, "memory.identity.machine-revoked", answer, member, request)
+    team.operations.deactivate_person(PERSON)
+    assert_refused(team, "memory.identity.person-unknown", answer, member, a.submit())
+    assert stored_requests(team) == []
+
+
+def test_identified_member_is_answered_through_the_service(team):
+    for name, profile in (("a", "builder"), ("reader", "reader")):
+        request = team.senders[name].check()
+        before = team.rows()
+        assert answer(team.connect(name), request) == {
+            **received(request, "identificado"),
+            "profile": profile,
+        }
+        assert team.rows() == before
+    request = team.senders["a"].submit()
+    before = team.rows(F2_TABLES)
+    assert answer(team.connect("a"), request) == received(request)
+    assert stored_requests(team) == [(request, request_hash(request))]
+    # O pedido recebido não muda o catálogo nem as memórias.
+    assert team.rows(F2_TABLES) == before
+
+
+def test_instance_without_the_identity_tables_is_undeclared(previous, databases):
+    undeclared = "memory.instance.undeclared"
+    sender = previous.senders["a"]
+    registration = registration_of(signed(sender))
+    empty = databases.connect(databases.database("empty", previous.operator), previous.operator)
+    for connection in (empty, previous.connection, *map(previous.connect, previous.logins)):
+        refused(undeclared, answer, connection, sender.submit())
+        refused(undeclared, add, connection, registration)
+        refused(undeclared, revoke, connection, sender.machine["machine_id"])
+
+    assert previous.operations.declare() == "atualizado"
+    member = previous.connect("a")
+    refused("memory.identity.machine-unknown", answer, member, sender.submit())
+    assert add(previous.connection, registration) == "criado"
+    assert answer(member, sender.submit()) == received(sender.submit())
+
+
+def test_instance_of_another_kind_or_tenant_is_refused(team, databases):
+    organization = databases.connect(
+        databases.database("organization", team.operator), team.operator
+    )
+    operations = OrganizationOperations(organization, TENANT)
+    assert operations.declare() == "criado"
+    machine_id = MACHINE["machine_id"]
+    for connection, tenant_id, reason in (
+        (organization, TENANT, "memory.instance.kind-mismatch"),
+        (team.connection, "outra-empresa", "memory.instance.tenant-mismatch"),
+    ):
+        refused(reason, answer, connection, SUBMIT, tenant_id)
+        refused(reason, add, connection, REGISTRATION, tenant_id)
+        refused(reason, revoke, connection, machine_id, tenant_id)
+
+
+def test_member_included_by_the_previous_version_after_the_update_tries_again(team):
+    """A CLI 0.6.0 dá a leitura das tabelas da F2, e não a das máquinas."""
+    person, login = "github:github.com/42", team.logins["unknown"]
+    sender = Sender(person)
+    team.connection.execute(
+        "INSERT INTO team_memory_people (person_id, login) VALUES (%s, %s)", (person, login)
+    )
+    team.connection.execute(f'GRANT SELECT ON {", ".join(F2_TABLES)} TO "{login}"')
+    team.put_machine(sender.machine)
+    member = team.connect("unknown")
+    assert_refused(team, "memory.access.forbidden", answer, member, sender.submit())
+    assert team.operations.add_member(person, TEAM_ID, "builder") == "criado"
+    assert answer(member, sender.submit()) == received(sender.submit())
+
+
+# Teste com banco 5.
+def wait_until_blocked(team, connection):
+    deadline = time.monotonic() + 20
+    query = "SELECT cardinality(pg_blocking_pids(%s))"
+    while _values(team.connection.execute(query, (connection.info.backend_pid,)).fetchall()) == [0]:
+        assert time.monotonic() < deadline, "a segunda gravação não esperou a primeira"
+        time.sleep(0.02)
+
+
+def second_waits(team, first, second, call, documents, undo=False):
+    """A segunda gravação começa com a primeira ainda aberta e termina depois dela."""
+    with ThreadPoolExecutor(1) as pool:
+        with first.transaction(force_rollback=undo):
+            answers = [call(first, documents[0])]
+            pending = pool.submit(call, second, documents[1])
+            wait_until_blocked(team, second)
+        try:
+            answers.append(pending.result(timeout=30))
+        except ValueError as refusal:
+            answers.append(str(refusal))
+    return answers
+
+
+def test_simultaneous_submissions_store_one_request(team):
+    team.operations.add_member(OTHER_PERSON, TEAM_ID, "builder")
+    a, b = team.senders["a"], team.senders["b"]
+    first, second, other = team.connect("a"), team.connect("a"), team.connect("b")
+    conflict = "memory.identity.request-conflict"
+
+    def ids(number):
+        return {"request_id": f"{number:08d}-3333-4333-8333-333333333333"}
+
+    same = a.submit(**ids(1))
+    assert second_waits(team, first, second, answer, [same, same]) == [
+        received(same),
+        received(same, "igual"),
+    ]
+    earlier, later = a.submit(**ids(2)), a.submit(**ids(2), created_at="2026-12-28T00:00:00Z")
+    assert second_waits(team, first, second, answer, [earlier, later]) == [
+        received(earlier),
+        conflict,
+    ]
+    mine, theirs = a.submit(**ids(3)), b.submit(**ids(3))
+    assert second_waits(team, first, other, answer, [mine, theirs]) == [received(mine), conflict]
+    # O primeiro envio não terminou: o id continua livre para o segundo.
+    lost, kept = a.submit(**ids(4)), b.submit(**ids(4))
+    assert second_waits(team, first, other, answer, [lost, kept], undo=True) == [
+        received(lost),
+        received(kept),
+    ]
+    stored = [(r, request_hash(r)) for r in (same, earlier, mine, kept)]
+    assert stored_requests(team) == stored
+
+
+def test_many_submissions_at_once_store_one_request(team):
+    request = team.senders["a"].submit()
+    connections = [team.connect("a") for _ in range(6)]
+    together = Barrier(len(connections))
+
+    def submit(connection):
+        together.wait(timeout=20)
+        return answer(connection, request)["result"]
+
+    with ThreadPoolExecutor(len(connections)) as pool:
+        results = sorted(pool.map(submit, connections))
+    assert results == [*["igual"] * 5, "recebido"]
+    assert stored_requests(team) == [(request, request_hash(request))]
+
+
+def test_id_received_from_another_person_is_a_conflict(team):
+    team.operations.add_member(OTHER_PERSON, TEAM_ID, "builder")
+    request = team.senders["a"].submit()
+    assert answer(team.connect("a"), request) == received(request)
+    reader = team.senders["reader"]
+    for name, sent in (
+        ("a", team.senders["a"].submit(created_at="2026-12-28T00:00:00Z")),
+        ("b", team.senders["b"].submit()),
+        ("reader", reader.submit()),
+        ("reader", reader.submit(author={"profile": "reader"})),
+        # A regra 15 vem antes do registro.
+        ("b", team.senders["b"].submit(record={"importance": None})),
+    ):
+        assert_refused(team, "memory.identity.request-conflict", answer, team.connect(name), sent)
+    # O que já foi recebido não depende mais do catálogo nem do perfil.
+    team.operations.add_member(PERSON, TEAM_ID, "architect")
+    team.connection.execute("DELETE FROM team_memory_catalog")
+    assert answer(team.connect("a"), request) == received(request, "igual")
+    new = team.senders["a"].submit(request_id=OTHER_ID)
+    assert_refused(team, "memory.record.context-not-in-catalog", answer, team.connect("a"), new)
+
+
+@pytest.mark.parametrize("change", ["machine", "membership", "profile", "person"])
+@pytest.mark.parametrize(
+    "step", ["request_exists", "received_hash", "list_catalog", "store_request"]
+)
+def test_registration_changed_during_the_request_is_tried_again(team, step, change, monkeypatch):
+    """O cadastro muda logo antes de cada consulta. A recusa nunca é uma que para a fila."""
+    sender, member = team.senders["a"], team.connect("a")
+    request = sender.submit()
+    if step == "received_hash":  # Só é lido quando o id já existe.
+        assert answer(member, request) == received(request)
+    before = stored_requests(team)
+    original = getattr(PostgresRequestInstance, step)
+
+    def interrupted(self, *args):
+        if change == "machine":
+            revoke(team.connection, sender.machine["machine_id"])
+        elif change == "membership":
+            team.operations.revoke_member(PERSON, TEAM_ID)
+        elif change == "profile":
+            team.operations.add_member(PERSON, TEAM_ID, "reader")
+        else:
+            team.operations.deactivate_person(PERSON)
+        return original(self, *args)
+
+    monkeypatch.setattr(PostgresRequestInstance, step, interrupted)
+    if step == "received_hash" and change != "person":
+        # Já recebido: só a pessoa desativada deixa de ler o próprio pedido.
+        assert answer(member, request) == received(request, "igual")
+    else:
+        refused("memory.access.forbidden", answer, member, request)
+    assert stored_requests(team) == before
+
+
+# Teste com banco 7.
+@pytest.mark.parametrize("granted", [False, True], ids=["as registered", "with ALL granted"])
+def test_member_does_not_operate_the_machines(team, granted):
+    """A recusa vem antes das regras 4 a 9, que falham em cada cadastro da lista."""
+    sender = team.senders["a"]
+    own = signed(Sender(PERSON))
+    revoked = signed(Sender(PERSON))
+    assert add(team.connection, registration_of(revoked)) == "criado"
+    assert revoke(team.connection, revoked["machine_id"]) == "atualizado"
+    registrations = [
+        registration_of(own),
+        registration_of(signed(Sender(PERSON), tenant_id="outra-empresa")),
+        registration_of({**own, "issued_at": "2026-12-28T23:59:59Z"}),
+        registration_of(own, id=1002),
+        registration_of(signed(Sender("github:github.com/42"))),
+        registration_of(signed(team.senders["b"], person_id=PERSON)),
+        registration_of(revoked),
+    ]
+    for name in ("a", "reader", "teamless", "unknown"):
+        if granted:
+            team.grant_all(name)
+        connection = team.connect(name)
+        for registration in registrations:
+            assert_refused(team, "memory.access.forbidden", add, connection, registration)
+        for machine_id in (sender.machine["machine_id"], own["machine_id"]):
+            assert_refused(team, "memory.access.forbidden", revoke, connection, machine_id)
+
+
+def test_operator_registers_and_revokes_machines(team, databases):
+    sender = Sender(PERSON)
+    first = registration_of(signed(sender))
+    machine_id = sender.machine["machine_id"]
+    member, operator = team.connect("a"), team.connection
+    query = (
+        "SELECT tenant_id, person_id, declaration, evidence, active"
+        " FROM team_memory_machines WHERE machine_id = %s"
+    )
+
+    def stored():
+        [row] = operator.execute(query, (machine_id,)).fetchall()
+        return row
+
+    expected = {
+        "tenant_id": TENANT,
+        "person_id": PERSON,
+        "declaration": first["machine"],
+        "evidence": first["evidence"],
+        "active": True,
+    }
+    assert add(operator, first) == "criado"
+    assert stored() == expected
+    assert answer(member, sender.check())["profile"] == "builder"
+
+    # A repetição mantém a primeira evidência, também por outro login do mesmo grupo.
+    databases.admin("GRANT {} TO {}", team.operator, team.logins["unknown"])
+    colleague = team.connect("unknown")
+    other_comment = {"id": 1002, "endpoint": "repos/empresa-exemplo/rede/issues/comments/1002"}
+    newer = registration_of(signed(sender, issued_at="2026-12-29T12:00:00Z"), **other_comment)
+    for connection in (operator, colleague):
+        assert add(connection, newer) == "igual"
+        assert stored() == expected
+
+    # As regras 4 a 8, cada uma com as seguintes também quebradas.
+    unknown = "github:github.com/42"
+    taken = signed(sender, person_id=OTHER_PERSON)
+    for reason, registration in (
+        (
+            "memory.instance.tenant-mismatch",
+            registration_of({**first["machine"], "tenant_id": "outra-empresa"}, id=1002),
+        ),
+        (
+            "memory.identity.signature-invalid",
+            registration_of({**first["machine"], "person_id": unknown}, id=1002),
+        ),
+        (
+            "memory.identity.evidence-mismatch",
+            registration_of(signed(sender, person_id=unknown), id=1002),
+        ),
+        ("memory.identity.person-unknown", registration_of(signed(sender, person_id=unknown))),
+        ("memory.identity.machine-conflict", registration_of(taken)),
+    ):
+        assert_refused(team, reason, add, operator, registration)
+
+    assert_refused(
+        team, "memory.identity.machine-unknown", revoke, operator, Sender().machine["machine_id"]
+    )
+    assert revoke(colleague, machine_id) == "atualizado"
+    assert stored() == {**expected, "active": False}
+    assert_refused(team, "memory.identity.machine-revoked", answer, member, sender.check())
+    before = team.rows()
+    assert revoke(operator, machine_id) == "igual"
+    assert team.rows() == before
+    assert_refused(team, "memory.identity.machine-revoked", add, operator, newer)
+    assert_refused(team, "memory.identity.machine-conflict", add, operator, registration_of(taken))
+    team.operations.deactivate_person(PERSON)
+    assert_refused(team, "memory.identity.person-unknown", add, operator, first)
+
+
+def test_simultaneous_registrations_store_one_machine(team):
+    first, second = team.connection, team.databases.connect(team.name, team.operator)
+    # Nesse nível, a segunda não veria a máquina gravada enquanto ela esperava.
+    second.execute("SET default_transaction_isolation = 'repeatable read'")
+    for rival, expected in ((PERSON, "igual"), (OTHER_PERSON, "memory.identity.machine-conflict")):
+        sender = Sender(PERSON)
+        documents = [
+            registration_of(signed(sender, person_id=rival, issued_at="2026-12-28T00:00:00Z")),
+            registration_of(signed(sender)),
+        ]
+        assert second_waits(team, first, second, add, documents) == ["criado", expected]
+        query = "SELECT declaration FROM team_memory_machines WHERE machine_id = %s"
+        rows = first.execute(query, (sender.machine["machine_id"],)).fetchall()
+        assert _values(rows) == [documents[0]["machine"]]
+
+
+# Testes com banco 8 e 9.
+def longest(prefix, limit=160):
+    return prefix + "x" * (limit - len(prefix))
+
+
+def test_limits_of_the_form_are_accepted_by_the_database(databases):
+    """Nenhuma restrição da tabela recusa o que as regras do pedido e do cadastro aceitam."""
+    operator, login = databases.login("operator"), databases.login("a")
+    name = databases.database("limits", operator)
+    connection = databases.connect(name, operator)
+    tenant_id, team_id = longest("empresa-"), longest("time-")
+    account = f"/{MAX_SAFE_INTEGER}"
+    host = longest("forja-", 160 - len("gitlab:") - len(account))
+    sender = Sender(f"gitlab:{host}{account}")
+    assert len(sender.person_id) == 160
+
+    operations = TeamOperations(connection, tenant_id)
+    assert operations.declare() == "criado"
+    context = {"kind": "component", "id": longest("componente-")}
+    TeamMemoryStore(connection).put_catalog(
+        [
+            {**CATALOG[0], "tenant_id": tenant_id, "title": "\U0001f642" * 160, **reference}
+            for reference in ({"kind": "team", "id": team_id}, context)
+        ]
+    )
+    operations.add_person(login, sender.person_id)
+    operations.add_member(sender.person_id, team_id, "builder")
+    head, tail = "projects/grupo%2F", f"/issues/1/notes/{MAX_SAFE_INTEGER}"
+    registration = registration_of(
+        signed(sender, tenant_id=tenant_id),
+        id=MAX_SAFE_INTEGER,
+        endpoint=head + "p" * (1000 - len(head + tail)) + tail,
+    )
+    assert add(connection, registration, tenant_id) == "criado"
+
+    request = sender.submit(
+        tenant_id=tenant_id,
+        team_id=team_id,
+        record={
+            "tenant_id": tenant_id,
+            "team_id": team_id,
+            "id": longest("memoria-"),
+            "title": "\U0001f642" * 160,
+            "content": "\U0001f642" * 20_000,
+            "context": context,
+            "layer_tags": [{"layer": "engineering", "context": context}],
+        },
+    )
+    assert 240_000 < len(json.dumps(request).encode()) <= MAX_INPUT_BYTES
+    member = databases.connect(name, login)
+    assert answer(member, request, tenant_id) == received(request)
+    assert answer(member, request, tenant_id) == received(request, "igual")
+    [stored] = connection.execute(
+        "SELECT request, request_hash FROM team_memory_requests"
+    ).fetchall()
+    assert (stored["request"], stored["request_hash"]) == (request, request_hash(request))
+    assert signature_matches(stored["request"], sender.machine["public_key"])
+
+
+def test_request_read_back_has_the_same_signature_and_hash(team):
+    """O que a F5 confere antes de aprovar, com o exemplo assinado do contrato."""
+    team.connection.execute("DELETE FROM team_memory_machines WHERE person_id = %s", (PERSON,))
+    assert add(team.connection, REGISTRATION) == "criado"
+    member = team.connect("a")
+    assert answer(member, CHECK)["profile"] == "builder"
+    # Fora da ordem canônica: o jsonb também não guarda a ordem dos campos.
+    assert answer(member, dict(reversed(SUBMIT.items()))) == received(SUBMIT)
+    [row] = team.connection.execute(
+        "SELECT r.request, r.request_hash, m.declaration, m.evidence"
+        " FROM team_memory_requests r JOIN team_memory_machines m USING (machine_id)"
+    ).fetchall()
+    assert row["request"] == SUBMIT
+    assert signature_matches(row["request"], row["declaration"]["public_key"])
+    assert request_hash(row["request"]) == row["request_hash"] == request_hash(SUBMIT)
+    assert (row["declaration"], row["evidence"]) == (MACHINE, REGISTRATION["evidence"])
+    assert signature_matches(row["declaration"], MACHINE["public_key"])
+    changed = {**row["request"], "created_at": "2026-12-28T00:00:00Z"}
+    assert not signature_matches(changed, MACHINE["public_key"])
