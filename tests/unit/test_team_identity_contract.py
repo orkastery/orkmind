@@ -1,0 +1,258 @@
+"""RM-121 F3 (orkastery): o contrato orkmind.team-identity/v1.
+
+Forma dos três documentos, `machine_id`, assinatura Ed25519 e hash do pedido, com o corpus do `ork`.
+"""
+
+import base64
+import copy
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from pydantic import ValidationError
+
+from orkmind.core.company_brain import digest
+from orkmind.core.team_identity import (
+    ADAPTER,
+    MACHINE_ADAPTER,
+    REFUSALS,
+    REGISTRATION_ADAPTER,
+    REQUEST_ADAPTER,
+    identity_contract_schema,
+    machine_id_of,
+    request_hash,
+    signature_matches,
+    signed_text,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURE = ROOT / "tests/fixtures/team-identity-v1.json"
+CORPUS = json.loads(FIXTURE.read_text(encoding="utf-8"))
+# sha256 de core/test/fixtures/team-identity-v1.json do orkastery (commit 8408463d2):
+# o corpus é comum.
+ORK_CORPUS_SHA256 = "26d1eafcfeecf8c47eede873723afb4ea814787c6ca994507ceca4e513ec72b6"
+
+REGISTRATION = CORPUS["examples"]["registration"]
+MACHINE = REGISTRATION["machine"]
+CHECK = CORPUS["examples"]["identity_check"]
+SUBMIT = CORPUS["examples"]["memory_submit"]
+SIGNED = {"machine": MACHINE, "identity_check": CHECK, "memory_submit": SUBMIT}
+DOCUMENTS = {
+    "machine": (MACHINE_ADAPTER, MACHINE),
+    "registration": (REGISTRATION_ADAPTER, REGISTRATION),
+    "identity_check": (REQUEST_ADAPTER, CHECK),
+    "memory_submit": (REQUEST_ADAPTER, SUBMIT),
+}
+# Os hashes escritos na página do contrato.
+REQUEST_HASHES = {
+    "identity_check": "8cc23c1327eb1ec12b2ad02958cff8132311817c917ac8c0851172fca2c07b4f",
+    "memory_submit": "fded90c8e5a1b4bc47bb1b11cf43e8398b87b0ea885e5beda8ed4d578aa38d6a",
+}
+
+
+def conforms(adapter, value):
+    try:
+        adapter.validate_python(value)
+    except ValidationError:
+        return False
+    return True
+
+
+def paths(value, prefix=()):
+    """O caminho de cada valor simples do documento, menos o da assinatura."""
+    if isinstance(value, (dict, list)) and value:
+        items = value.items() if isinstance(value, dict) else enumerate(value)
+        return [path for key, item in items for path in paths(item, (*prefix, key))]
+    return [] if prefix == ("signature",) else [prefix]
+
+
+def changed(document, path):
+    copied = copy.deepcopy(document)
+    target = copied
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = f"{target[path[-1]]}x"
+    return copied
+
+
+def test_fixture_is_the_ork_corpus():
+    assert hashlib.sha256(FIXTURE.read_bytes()).hexdigest() == ORK_CORPUS_SHA256
+    assert {c["reason"] for c in CORPUS["cases"]} - {None} <= set(REFUSALS)
+
+
+def test_signed_examples_of_the_contract():
+    key = MACHINE["public_key"]
+    assert machine_id_of(key) == MACHINE["machine_id"]
+    assert REGISTRATION["evidence"]["sha256"] == digest(MACHINE)
+    assert {name: request_hash(SIGNED[name]) for name in REQUEST_HASHES} == REQUEST_HASHES
+    for document in SIGNED.values():
+        before = copy.deepcopy(document)
+        assert document["machine_id"] == machine_id_of(key)
+        assert signature_matches(document, key)
+        assert document == before
+        signed_fields = paths(document)
+        assert {path[0] for path in signed_fields} == set(document) - {"signature"}
+        for path in signed_fields:
+            assert not signature_matches(changed(document, path), key), path
+        # Um campo a mais ou a menos também muda o texto assinado.
+        assert not signature_matches({**document, "extra": None}, key)
+        without_tenant = {k: v for k, v in document.items() if k != "tenant_id"}
+        assert not signature_matches(without_tenant, key)
+    assert not signature_matches({**CHECK, "signature": SUBMIT["signature"]}, key)
+
+
+def test_signed_text_is_the_one_of_the_contract():
+    first, second = signed_text(CHECK).decode().split("\n")
+    assert first == "orkmind.team-identity/v1"
+    assert second.startswith('{"created_at":"2026-12-28T12:05:00Z","machine_id":"ed25519:06e3fd8f')
+    assert json.loads(second) == {k: v for k, v in CHECK.items() if k != "signature"}
+    # A ordem dos campos recebidos não muda o texto, e o que não é ASCII vai em UTF-8.
+    assert signed_text(dict(reversed(SUBMIT.items()))) == signed_text(SUBMIT)
+    assert "publicação".encode() in signed_text(SUBMIT)
+
+
+def test_signature_of_another_key_does_not_match():
+    private = Ed25519PrivateKey.generate()
+    spki = private.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    key = base64.b64encode(spki).decode()
+    signature = base64.b64encode(private.sign(signed_text(CHECK))).decode()
+    assert signature_matches({**CHECK, "signature": signature}, key)
+    assert not signature_matches({**CHECK, "signature": signature}, MACHINE["public_key"])
+    assert not signature_matches(CHECK, key)
+
+
+@pytest.mark.parametrize("signature", ["", "x", "é", "AAAA", CHECK["signature"][:-2]])
+def test_malformed_signature_does_not_match(signature):
+    assert not signature_matches({**CHECK, "signature": signature}, MACHINE["public_key"])
+
+
+@pytest.mark.parametrize("key", ["", "x", "é", "AAAA", MACHINE["public_key"][:-4]])
+def test_malformed_key_does_not_match(key):
+    assert not signature_matches(CHECK, key)
+
+
+def test_documents_are_closed():
+    text = (ROOT / "src/orkmind/contracts/team-identity.v1.json").read_text(encoding="utf-8")
+    stored = json.loads(text)
+    assert text == json.dumps(identity_contract_schema(), indent=2, ensure_ascii=False) + "\n"
+    assert stored["$id"] == "orkmind.team-identity/v1"
+    assert set(stored["$defs"]) == {
+        "Evidence",
+        "IdentityCheck",
+        "Machine",
+        "MemorySubmit",
+        "Registration",
+    }
+    for definition in stored["$defs"].values():
+        assert definition["additionalProperties"] is False
+        assert set(definition["required"]) == set(definition["properties"])
+    for adapter, document in DOCUMENTS.values():
+        assert conforms(adapter, document) and conforms(ADAPTER, document)
+        assert not conforms(adapter, {**document, "extra": None})
+        for field in document:
+            assert not conforms(adapter, {k: v for k, v in document.items() if k != field}), field
+    for part in ("machine", "evidence"):
+        value = REGISTRATION[part]
+        assert not conforms(REGISTRATION_ADAPTER, {**REGISTRATION, part: {**value, "extra": None}})
+        for field in value:
+            shorter = {k: v for k, v in value.items() if k != field}
+            assert not conforms(REGISTRATION_ADAPTER, {**REGISTRATION, part: shorter}), field
+
+
+@pytest.mark.parametrize(
+    ("person_id", "valid"),
+    [
+        ("github:github.com/1", True),
+        ("gitlab:gitlab.example.com:8443/42", True),
+        ("github:github.com/9007199254740991", True),
+        ("github:github.com/9007199254740992", False),
+        ("github:github.com/9999999999999999", False),
+        ("github:github.com/10000000000000000", False),
+        ("github:github.com/0", False),
+        ("github:github.com/01", False),
+        ("github:github.com/pessoa", False),
+        ("github:github.com/٤٢", False),
+        ("github:github.com/42\n", False),
+        ("github:GitHub.com/42", False),
+        ("bitbucket:bitbucket.org/42", False),
+        (f"github:{'a' * 150}/42", True),
+        (f"github:{'a' * 151}/42", False),
+        (42, False),
+    ],
+)
+def test_person_id(person_id, valid):
+    assert conforms(MACHINE_ADAPTER, {**MACHINE, "person_id": person_id}) is valid
+    assert conforms(REQUEST_ADAPTER, {**CHECK, "person_id": person_id}) is valid
+
+
+@pytest.mark.parametrize(
+    ("number", "valid"),
+    [
+        (1, True),
+        (9007199254740991, True),
+        (9007199254740992, False),
+        (0, False),
+        (-1, False),
+        (True, False),
+        (1001.0, False),
+        ("1001", False),
+    ],
+)
+def test_evidence_id(number, valid):
+    evidence = {**REGISTRATION["evidence"], "id": number}
+    assert conforms(REGISTRATION_ADAPTER, {**REGISTRATION, "evidence": evidence}) is valid
+
+
+@pytest.mark.parametrize(
+    "time",
+    [
+        "2026-12-28",
+        "2026-12-28T12:00:00",
+        "2026-12-28T12:00:00.000Z",
+        "2026-12-28T12:00:00+00:00",
+        "2026-12-28 12:00:00Z",
+        "2026-12-28T12:00:00z",
+        "2026-12-28T12:00:00Z\n",
+        "٢٠٢٦-12-28T12:00:00Z",
+        "",
+        None,
+        1798459200,
+    ],
+)
+def test_time_outside_the_format_is_refused(time):
+    assert not conforms(MACHINE_ADAPTER, {**MACHINE, "issued_at": time})
+    assert not conforms(REQUEST_ADAPTER, {**CHECK, "created_at": time})
+
+
+def test_machine_id_is_the_one_of_the_key():
+    other = "ed25519:" + "0" * 64
+    assert not conforms(MACHINE_ADAPTER, {**MACHINE, "machine_id": other})
+    # O pedido não traz a chave: ali só a forma pode ser conferida.
+    assert conforms(REQUEST_ADAPTER, {**CHECK, "machine_id": other})
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"operation": "memory.submit"},
+        {"operation": "memory.approve"},
+        {"operation": ["identity.check"]},
+        {"payload": {}},
+        {"schema": "orkmind.team-identity-request/v2"},
+    ],
+    ids=json.dumps,
+)
+def test_identity_check_outside_the_contract_is_refused(change):
+    assert not conforms(REQUEST_ADAPTER, {**CHECK, **change})
+
+
+@pytest.mark.parametrize("payload", [None, [], "x"], ids=json.dumps)
+def test_memory_submit_requires_an_object(payload):
+    assert not conforms(REQUEST_ADAPTER, {**SUBMIT, "payload": payload})
+    # O conteúdo do registro tem recusas próprias e não é conferido aqui.
+    assert conforms(REQUEST_ADAPTER, {**SUBMIT, "payload": {"any": 1}})

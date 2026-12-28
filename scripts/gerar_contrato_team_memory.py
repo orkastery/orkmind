@@ -1,4 +1,4 @@
-"""Grava os contratos da memória do time a partir dos modelos Pydantic (RM-121 F1 e F2).
+"""Grava os contratos da memória do time a partir dos modelos Pydantic (RM-121 F1, F2 e F3).
 
 uso: python scripts/gerar_contrato_team_memory.py [--conferir]
 (--conferir não grava e sai 1 se algum arquivo falta ou difere)
@@ -8,6 +8,7 @@ import json
 import sys
 from pathlib import Path
 
+from orkmind.core.team_identity import identity_contract_schema
 from orkmind.core.team_memory import contract_schema
 from orkmind.core.team_memory_index import index_entry_contract_schema
 
@@ -15,6 +16,7 @@ CONTRATOS = Path(__file__).resolve().parents[1] / "src/orkmind/contracts"
 GERADOS = {
     "team-memory.v1.json": contract_schema,
     "team-memory-index-entry.v1.json": index_entry_contract_schema,
+    "team-identity.v1.json": identity_contract_schema,
 }
 
 diferentes = []
