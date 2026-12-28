@@ -9,7 +9,7 @@ from __future__ import annotations
 import copy
 from contextlib import contextmanager
 
-from orkmind.core.team_identity_access import RegisteredMachine
+from orkmind.core.team_identity_access import MachineOwner, RegisteredMachine
 from orkmind.core.team_memory import IMPORTANCES, validate_catalog, validate_record
 from orkmind.core.team_memory_access import InstanceDeclaration
 
@@ -166,6 +166,33 @@ class InMemoryTeamInstance(InMemoryInstance):
             "request": copy.deepcopy(request),
             "request_hash": request_hash,
         }
+        return True
+
+    def operates(self) -> bool:
+        return self._login in self._database.operators
+
+    def person_is_active(self, person_id: str) -> bool:
+        return person_id in self._database.active_people
+
+    def machine_owner(self, machine_id: str) -> MachineOwner | None:
+        found = self._database.machines.get(machine_id)
+        if found is None:
+            return None
+        return MachineOwner(found["declaration"]["person_id"], found["active"])
+
+    def store_machine(self, registration: dict) -> bool:
+        machine = registration["machine"]
+        if machine["machine_id"] in self._database.machines:
+            return False
+        self._database.put_machine(machine)
+        evidence = copy.deepcopy(registration["evidence"])
+        self._database.machines[machine["machine_id"]]["evidence"] = evidence
+        return True
+
+    def store_revocation(self, machine_id: str) -> bool:
+        if not self._database.machines[machine_id]["active"]:
+            return False
+        self._database.revoke_machine(machine_id)
         return True
 
 

@@ -1,8 +1,10 @@
-"""Team identity access (RM-121 F3 of orkastery): what a Team instance does with a signed request.
+"""Team identity access (RM-121 F3 of orkastery): signed requests and the machines that sign them.
 
 The same rules serve the PostgreSQL instance and the in-memory one used by the tests. The person
 comes from the login of the connection and has to be the one of the request. A request that is
 received waits for a review and is not team memory: catalog and records stay as they were.
+
+Machines are registered and revoked only by who operates the instance.
 """
 
 from __future__ import annotations
@@ -11,9 +13,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from orkmind.core.team_identity import request_hash, signature_matches
+from pydantic import TypeAdapter, ValidationError
+
+from orkmind.core.company_brain import digest
+from orkmind.core.team_identity import MachineId, request_hash, signature_matches
 from orkmind.core.team_memory import PROFILES, validate_record
 from orkmind.core.team_memory_access import TEAM, DeclaredInstance, require_instance
+
+_MACHINE_ID: TypeAdapter[str] = TypeAdapter(MachineId)
+# How the endpoint of a comment starts in each forge.
+_ENDPOINT_ROOT = {"github": "repos/", "gitlab": "projects/"}
 
 
 @dataclass(frozen=True)
@@ -134,3 +143,104 @@ def handle_request(
     sent_hash = request_hash(request)
     answer = _OPERATIONS[request["operation"]](instance, request, sent_hash, profile)
     return {**answer, "request_id": request["request_id"], "request_hash": sent_hash}
+
+
+@dataclass(frozen=True)
+class MachineOwner:
+    """Whose machine it is, and whether it was not revoked."""
+
+    person_id: str
+    active: bool
+
+
+class MachineRegistry(DeclaredInstance, Protocol):
+    """A Team instance seen through the connection of who operates it."""
+
+    def operates(self) -> bool:
+        """Whether this login may register machines and sees the ones of every person."""
+
+    def person_is_active(self, person_id: str) -> bool: ...
+
+    def machine_owner(self, machine_id: str) -> MachineOwner | None:
+        """The owner of the machine, also when revoked. None if it was never registered."""
+
+    def store_machine(self, registration: dict[str, Any]) -> bool:
+        """Store the declaration and the evidence. False, writing nothing, when the id exists."""
+
+    def store_revocation(self, machine_id: str) -> bool:
+        """Revoke the machine for good. False, writing nothing, when it was already revoked."""
+
+
+def _require_operator(instance: MachineRegistry, tenant_id: str) -> None:
+    require_instance(instance, TEAM, tenant_id)
+    if not instance.operates():
+        raise ValueError("memory.access.forbidden")
+
+
+def _evidence_matches(machine: dict[str, Any], evidence: dict[str, Any]) -> bool:
+    """Whether the comment is of the forge and host of the person and holds this declaration."""
+    account_root = machine["person_id"].rpartition("/")[0]
+    endpoint: str = evidence["endpoint"]
+    declaration_hash: str = evidence["sha256"]
+    return (
+        account_root == f"{evidence['forge']}:{evidence['host']}"
+        and endpoint.startswith(_ENDPOINT_ROOT[evidence["forge"]])
+        and endpoint.rpartition("/")[2] == str(evidence["id"])
+        and declaration_hash == digest(machine)
+    )
+
+
+def _already_registered(instance: MachineRegistry, machine: dict[str, Any]) -> bool:
+    """Rules 8 and 9. Whether the machine is active for this same person."""
+    owner = instance.machine_owner(machine["machine_id"])
+    if owner is None:
+        return False
+    if owner.person_id != machine["person_id"]:
+        raise ValueError("memory.identity.machine-conflict")
+    if not owner.active:
+        raise ValueError("memory.identity.machine-revoked")
+    return True
+
+
+def add_machine(instance: MachineRegistry, tenant_id: str, registration: dict[str, Any]) -> str:
+    """Register a machine, or raise ValueError(<reason>): rules 2 to 9 of `add-machine`, in order.
+
+    `registration` comes from `read_registration`, which applied rule 1. Returns `criado`, or
+    `igual` when the machine is already active for the person; the first evidence stays.
+    """
+    _require_operator(instance, tenant_id)
+    machine = registration["machine"]
+    if machine["tenant_id"] != tenant_id:
+        raise ValueError("memory.instance.tenant-mismatch")
+    if not signature_matches(machine, machine["public_key"]):
+        raise ValueError("memory.identity.signature-invalid")
+    if not _evidence_matches(machine, registration["evidence"]):
+        raise ValueError("memory.identity.evidence-mismatch")
+    if not instance.person_is_active(machine["person_id"]):
+        raise ValueError("memory.identity.person-unknown")
+    if _already_registered(instance, machine):
+        return "igual"
+    if instance.store_machine(registration):
+        return "criado"
+    # The machine arrived after rules 8 and 9 were checked.
+    if _already_registered(instance, machine):
+        return "igual"
+    # Neither stored nor found: never say it was registered.
+    raise ValueError("memory.instance.unavailable")
+
+
+def require_machine_id(machine_id: object) -> None:
+    """Refuse an id outside the format of the contract. Does not need the instance."""
+    try:
+        _MACHINE_ID.validate_python(machine_id, strict=True)
+    except ValidationError:
+        raise ValueError("memory.query.invalid") from None
+
+
+def revoke_machine(instance: MachineRegistry, tenant_id: str, machine_id: str) -> str:
+    """Revoke a machine for good. Returns `atualizado`, or `igual` when it was already revoked."""
+    require_machine_id(machine_id)
+    _require_operator(instance, tenant_id)
+    if instance.machine_owner(machine_id) is None:
+        raise ValueError("memory.identity.machine-unknown")
+    return "atualizado" if instance.store_revocation(machine_id) else "igual"
