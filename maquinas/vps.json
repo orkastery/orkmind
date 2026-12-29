@@ -4,17 +4,17 @@
   "por": "Julio Pessoa",
   "projeto": "orkmind",
   "versaoOrk": "0.6.28",
-  "publicadoEm": "2026-12-29T04:47:03.694Z",
+  "publicadoEm": "2026-12-29T05:47:52.283Z",
   "threads": [
     {
       "id": "okm-rm121f4noork",
       "nome": "RM-121 F4 no OrkMind catalogo",
       "modo": "#Auto",
-      "fase": "GOAL",
+      "fase": "PLAN",
       "status": "aberta",
       "roadmap": null,
       "branch": "ork/okm-rm121f4noork-full",
-      "atualizadaEm": "2026-12-29T04:47:02.180Z",
+      "atualizadaEm": "2026-12-29T05:47:50.933Z",
       "entregue": null,
       "esperaVoce": false,
       "pergunta": null,
@@ -23,9 +23,9 @@
       "modelo": "opus",
       "esforco": "high",
       "sessao": {
-        "viva": false,
-        "desdeEm": "2026-12-29T04:47:03.363Z",
-        "motivo": "sessão fb215117 sem processo (fantasma)"
+        "viva": true,
+        "desdeEm": null,
+        "motivo": null
       }
     }
   ]
