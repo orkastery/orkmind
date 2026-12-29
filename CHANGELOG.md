@@ -9,11 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **A instância do Time da 0.6.0 precisa ser atualizada para receber envios.** Atualize o pacote, rode
-  `orkmind team-memory declare --instance team` com o login de operação, troque os ids antigos com
-  `rename-person` e cadastre as máquinas com `add-machine`. `declare` cria só o que falta, mantém os
-  dados e responde `atualizado`. A leitura continua funcionando antes da atualização, e a instância da
-  Organização não muda. Os passos estão em `docs/team-memory.md`, na seção "Vindo da 0.6.0".
+- **A instância do Time da 0.6.0 precisa ser atualizada para receber envios e responder à leitura do
+  catálogo.** Atualize o pacote, rode `orkmind team-memory declare --instance team` com o login de
+  operação, troque os ids antigos com `rename-person` e cadastre as máquinas com `add-machine`. `declare`
+  cria só o que falta, mantém os dados e responde `atualizado`. A leitura pelas tools do MCP continua
+  funcionando antes da atualização, e a instância da Organização não muda. Os passos estão em
+  `docs/team-memory.md`, na seção "Vindo da 0.6.0".
 - A instância do Time passa a exigir o PostgreSQL 14 ou mais novo.
 - `add-person` já dá ao login a leitura das tabelas de controle da instância do Time, que antes vinha
   só com o vínculo. O catálogo e as memórias continuam exigindo vínculo ativo.
@@ -22,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Leitura do catálogo do time (RM-121 F4 do orkastery)**: `orkmind team-memory request` responde à
+  operação `catalog.read` com o perfil da pessoa e o catálogo inteiro da instância. O pedido exige pessoa
+  e máquina cadastradas e vínculo ativo no time, com qualquer perfil, e não grava nada. A resposta tem até
+  1.048.576 bytes, na linha inteira; acima disso, é só a recusa `memory.catalog.too-large`. O corpus
+  `tests/fixtures/team-catalog-v1.json` é o do `ork`, byte a byte.
 - **Envio identificado de memórias ao time (RM-121 F3 do orkastery)**: `orkmind team-memory request`
   recebe um pedido assinado e só o aceita de pessoa e máquina cadastradas, com vínculo ativo no time. O
   pedido aceito fica guardado à espera de revisão, que virá numa versão futura, e ainda não é memória do
