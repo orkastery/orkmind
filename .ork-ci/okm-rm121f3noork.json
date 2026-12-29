@@ -1,0 +1,513 @@
+{
+  "schema": "ork.ci-bundle/v1",
+  "thread": "okm-rm121f3noork",
+  "branch": "ork/okm-rm121f3noork-full",
+  "base": "main",
+  "claims": [
+    {
+      "id": "C1",
+      "thread": "okm-rm121f3noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_identity_service.py",
+      "alegacao": "A instância do Time recusa o envio de pessoa ou máquina não identificada e aceita o envio identificado, com os exemplos assinados do contrato.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_identity_service.py::test_only_identified_person_and_machine_submit"
+      ],
+      "criadoEm": "2026-12-28T03:59:00.689Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C2",
+      "thread": "okm-rm121f3noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_identity_contract.py",
+      "alegacao": "Os exemplos do contrato conferem em machine_id, assinatura, request_hash e evidência, e mudar um campo assinado invalida a assinatura.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_identity_contract.py::test_signed_examples_of_the_contract"
+      ],
+      "criadoEm": "2026-12-28T03:59:00.718Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C3",
+      "thread": "okm-rm121f3noork",
+      "fase": "GOAL",
+      "arquivo": "src/orkmind/contracts/team-identity.v1.json",
+      "alegacao": "O schema orkmind.team-identity/v1 é igual ao gerado pelos modelos, e documento com campo a mais ou a menos é recusado.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_identity_contract.py::test_documents_are_closed",
+        ".venv/bin/python scripts/gerar_contrato_team_memory.py --conferir",
+        "test -s src/orkmind/contracts/team-identity.v1.json"
+      ],
+      "criadoEm": "2026-12-28T03:59:00.743Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C4",
+      "thread": "okm-rm121f3noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_identity_service.py",
+      "alegacao": "A primeira regra que falha, na ordem do contrato, decide o motivo da recusa do pedido.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_identity_service.py::test_first_failing_rule_decides_the_refusal"
+      ],
+      "criadoEm": "2026-12-28T03:59:00.769Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C5",
+      "thread": "okm-rm121f3noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_identity_cli.py",
+      "alegacao": "Entrada malformada do comando request recebe só o código da recusa, sem mensagem interna nem trecho do pedido.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_identity_cli.py::test_malformed_input_shows_only_the_refusal_code"
+      ],
+      "criadoEm": "2026-12-28T03:59:00.800Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C6",
+      "thread": "okm-rm121f3noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_identity_service.py",
+      "alegacao": "O mesmo pedido entregue duas vezes é gravado uma vez; o mesmo request_id com outro hash ou de outra pessoa é conflito; mudança posterior de catálogo ou perfil não recusa o que já foi recebido.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_identity_service.py::test_resubmission_is_stored_once"
+      ],
+      "criadoEm": "2026-12-28T03:59:00.838Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C7",
+      "thread": "okm-rm121f3noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_identity_service.py",
+      "alegacao": "O pedido recebido não aparece nas memórias do time nem no índice publicado.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_identity_service.py::test_received_request_is_not_team_memory"
+      ],
+      "criadoEm": "2026-12-28T03:59:00.877Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C8",
+      "thread": "okm-rm121f3noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_identity_service.py",
+      "alegacao": "identity.check devolve o perfil do vínculo da pessoa no time e não grava nada.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_identity_service.py::test_identity_check_returns_the_profile_and_stores_nothing"
+      ],
+      "criadoEm": "2026-12-28T03:59:00.924Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C9",
+      "thread": "okm-rm121f3noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_identity_machines.py",
+      "alegacao": "add-machine recusa na ordem do contrato, a repetição mantém a primeira evidência e a revogação da máquina é definitiva.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_identity_machines.py"
+      ],
+      "criadoEm": "2026-12-28T03:59:00.961Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C10",
+      "thread": "okm-rm121f3noork",
+      "fase": "GOAL",
+      "arquivo": "pyproject.toml",
+      "alegacao": "A biblioteca que confere a assinatura Ed25519 está nas dependências base do pacote.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c \"import tomllib; d = tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']; assert any(x.startswith('cryptography') for x in d)\""
+      ],
+      "criadoEm": "2026-12-28T03:59:00.992Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C11",
+      "thread": "okm-rm121f3noork",
+      "fase": "GOAL",
+      "arquivo": "src/orkmind/contracts/team-memory.v1.json",
+      "alegacao": "Os contratos da F1 e da F2 e o corpus da F1 continuam iguais byte a byte.",
+      "negativa": false,
+      "verificar": [
+        "echo 'ef65ceff00ac2bf1210d8e6118bfa8f890065e43db67f59d4b296db91fa772d3  src/orkmind/contracts/team-memory.v1.json' | sha256sum -c -",
+        "echo '3ce48b3c769057d788423404ead0635d880a05674c4108dc704b691dfec846c7  src/orkmind/contracts/team-memory-index-entry.v1.json' | sha256sum -c -",
+        "echo '052c993d79a9b15ffd3bb2f857cc2d9d957deaa25c5dabb343c02810a4ff705a  tests/fixtures/team-memory-v1.json' | sha256sum -c -"
+      ],
+      "criadoEm": "2026-12-28T03:59:01.026Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C12",
+      "thread": "okm-rm121f3noork",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_identity.py",
+      "alegacao": "Os testes de identidade que precisam de banco têm a marca integration e ficam fora do recorte do verify.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q --collect-only -m integration tests/integration/test_team_identity.py",
+        ".venv/bin/python -m pytest -q --collect-only -m 'not integration' tests/integration/test_team_identity.py; test $? -eq 5"
+      ],
+      "criadoEm": "2026-12-28T03:59:01.054Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C13",
+      "thread": "okm-rm121f3noork",
+      "fase": "PLAN",
+      "arquivo": "src/orkmind/core/team_identity.py",
+      "alegacao": "As regras de forma do pedido e do cadastro usam só os bytes da entrada, e entrada malformada nunca gera outro erro.",
+      "negativa": true,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_identity_contract.py::test_form_rules_use_only_the_bytes"
+      ],
+      "criadoEm": "2026-12-28T06:35:17.527Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C14",
+      "thread": "okm-rm121f3noork",
+      "fase": "PLAN",
+      "arquivo": ".github/scripts/conferir_pacote.py",
+      "alegacao": "A conferência do pacote cobra o SQL e o contrato de identidade no wheel.",
+      "negativa": false,
+      "verificar": [
+        "grep -q 'orkmind/contracts/team-identity.v1.json' .github/scripts/conferir_pacote.py",
+        "grep -q 'orkmind/store/team_memory_identity_v1.sql' .github/scripts/conferir_pacote.py",
+        ".venv/bin/python -m pytest -q tests/unit/test_team_memory_package.py"
+      ],
+      "criadoEm": "2026-12-28T06:35:18.068Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C15",
+      "thread": "okm-rm121f3noork",
+      "fase": "PLAN",
+      "arquivo": "src/orkmind/cli/team_memory.py",
+      "alegacao": "Os comandos request e add-machine recusam a forma sem ler a configuração nem abrir conexão.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_identity_cli.py::test_form_is_refused_before_the_configuration"
+      ],
+      "criadoEm": "2026-12-28T06:35:18.565Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C16",
+      "thread": "okm-rm121f3noork",
+      "fase": "PLAN",
+      "arquivo": "src/orkmind/store/team_memory_identity_v1.sql",
+      "alegacao": "Os três SQL da F2 usados pelo Time continuam iguais byte a byte, e as tabelas de identidade têm SQL próprio.",
+      "negativa": false,
+      "verificar": [
+        "test -s src/orkmind/store/team_memory_identity_v1.sql",
+        "echo 'c1c3d73daed55f7ea16478fcd53f94c3f6061cd8b695b4ea42e246c90ead2fcc  src/orkmind/store/team_memory_v1.sql' | sha256sum -c -",
+        "echo '8da8ed573ddaf37d46b6d775e46761564d1c1f3d9936419ba204a880aaaefebb  src/orkmind/store/team_memory_instance_v1.sql' | sha256sum -c -",
+        "echo '8cd503d3dfcbfd0746c95c1cd64ab0bf2c68cf32aef05202380c1102864e0ba5  src/orkmind/store/team_memory_team_v1.sql' | sha256sum -c -"
+      ],
+      "criadoEm": "2026-12-28T06:35:19.087Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C17",
+      "thread": "okm-rm121f3noork",
+      "fase": "PLAN",
+      "arquivo": "src/orkmind/core/team_identity_access.py",
+      "alegacao": "O pedido guardado confere de novo, com a mesma assinatura e o mesmo hash.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_identity_service.py::test_stored_request_can_be_verified_again"
+      ],
+      "criadoEm": "2026-12-28T06:35:19.608Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C18",
+      "thread": "okm-rm121f3noork",
+      "fase": "PLAN",
+      "arquivo": "docs/team-memory.md",
+      "alegacao": "O guia da memória do time cita todos os comandos do grupo e todos os códigos memory.identity.*.",
+      "negativa": true,
+      "verificar": [
+        ".venv/bin/python -c \"from orkmind.cli.main import cli; from orkmind.core.team_identity import REFUSALS; t = open('docs/team-memory.md', encoding='utf-8').read(); assert REFUSALS and all(x in t for x in [*cli.commands['team-memory'].commands, *REFUSALS])\""
+      ],
+      "criadoEm": "2026-12-28T06:35:20.140Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    }
+  ],
+  "deferredClaims": [],
+  "commands": [
+    {
+      "name": "build",
+      "command": "uv venv -q --allow-existing .venv && uv pip install -q --python .venv -e '.[dev,memory-provider,documents,qdrant,encryption]'"
+    },
+    {
+      "name": "test",
+      "command": ".venv/bin/python -m pytest -m 'not integration' -q"
+    },
+    {
+      "name": "security_scan",
+      "command": "ORK_SECURITY_SCAN_REQUIRED=1 ork security-scan"
+    }
+  ],
+  "derivacao": {
+    "contrato": "ork.ci-bundle-derivacao/v1",
+    "thread": "okm-rm121f3noork",
+    "head": "0b291587bfdaeac0a9761b4f1de3207de82ef484",
+    "verifyRun": "2e56b105-1b3a-4d23-b13b-abd5f7751594",
+    "claimsSha256": "9a566591317408fec2ada8bbc9025db1455001de7a557dd4c73a94f0d28090a6"
+  },
+  "recibo": {
+    "contrato": "ork.recibo-prova/v1",
+    "head": "0b291587bfdaeac0a9761b4f1de3207de82ef484",
+    "sha256": "17df503676e8f9ea885573c72b26698ca30caf9cbf9412e52b9b4e209a6dec20"
+  }
+}
