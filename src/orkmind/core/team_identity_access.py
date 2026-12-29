@@ -1,4 +1,4 @@
-"""Team identity access (RM-121 F3 of orkastery): signed requests and the machines that sign them.
+"""Team identity access (RM-121 F3 and F4 of orkastery): signed requests and their machines.
 
 The same rules serve the PostgreSQL instance and the in-memory one used by the tests. The person
 comes from the login of the connection and has to be the one of the request. A request that is
@@ -110,6 +110,14 @@ def _memory_submit(
     raise ValueError("memory.instance.unavailable")
 
 
+def _catalog_read(
+    instance: RequestInstance, request: dict[str, Any], sent_hash: str, profile: str
+) -> dict[str, Any]:
+    """Every profile reads the whole catalog of the tenant. Nothing is stored."""
+    catalog = instance.list_catalog(request["tenant_id"])
+    return {"result": "lido", "profile": profile, "catalog": catalog}
+
+
 # The only place that knows what each operation does. A new operation enters here and in the
 # models of `team_identity`.
 _OPERATIONS: dict[
@@ -117,6 +125,7 @@ _OPERATIONS: dict[
 ] = {
     "identity.check": _identity_check,
     "memory.submit": _memory_submit,
+    "catalog.read": _catalog_read,
 }
 
 
@@ -127,7 +136,7 @@ def handle_request(
 
     `request` comes from `read_request`, which applied rules 1 to 6. `tenant_id` is the one
     configured for the connection. Returns `result`, `request_id` and `request_hash`, and also
-    `profile` in `identity.check`.
+    `profile` in `identity.check`, and `profile` and `catalog` in `catalog.read`.
     """
     require_instance(instance, TEAM, tenant_id)
     if request["tenant_id"] != tenant_id:

@@ -24,6 +24,7 @@ from orkmind.core.team_identity import (
     REFUSALS,
     REGISTRATION_ADAPTER,
     REQUEST_ADAPTER,
+    CatalogRead,
     IdentityCheck,
     MemorySubmit,
     identity_contract_schema,
@@ -149,6 +150,7 @@ def test_documents_are_closed():
     assert text == json.dumps(identity_contract_schema(), indent=2, ensure_ascii=False) + "\n"
     assert stored["$id"] == "orkmind.team-identity/v1"
     assert set(stored["$defs"]) == {
+        "CatalogRead",
         "Evidence",
         "IdentityCheck",
         "Machine",
@@ -430,5 +432,6 @@ def test_form_rules_use_only_the_bytes(reader, raw, reason):
 
 def test_form_limits_and_operations_are_the_ones_of_the_contract():
     assert MAX_INPUT_BYTES == 262_144
-    operations = [m.model_fields["operation"].annotation for m in (IdentityCheck, MemorySubmit)]
+    models = (IdentityCheck, MemorySubmit, CatalogRead)
+    operations = [m.model_fields["operation"].annotation for m in models]
     assert tuple(v for annotation in operations for v in get_args(annotation)) == OPERATIONS
