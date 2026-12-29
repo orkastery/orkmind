@@ -8,14 +8,19 @@ em `tests/integration/test_team_catalog_read.py`.
 import copy
 import hashlib
 import json
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
+from click.testing import CliRunner
 
-from orkmind.core import team_identity
+from orkmind.cli import team_memory as commands
+from orkmind.cli.main import cli
+from orkmind.core import team_identity, team_identity_access
 from orkmind.core.team_identity import request_hash
 from orkmind.core.team_identity_access import operation_line
 from orkmind.core.team_memory import PROFILES
+from orkmind.core.team_memory_access import ORGANIZATION, TEAM, InstanceDeclaration
 from tests.unit.test_team_identity_service import (
     CATALOG,
     MACHINE,
@@ -23,6 +28,7 @@ from tests.unit.test_team_identity_service import (
     PERSON,
     SUBMIT,
     TEAM_ID,
+    TENANT,
     Sender,
     assert_refused,
     login_of,
@@ -144,6 +150,122 @@ def test_reading_stores_nothing_and_can_be_repeated():
     before = copy.deepcopy(vars(database))
     assert send(database, request) == answered(request)
     assert vars(database) == before
+
+
+# As regras 7 a 15, na ordem do contrato: (o que está errado, motivo).
+RULES = [
+    ("undeclared", "memory.instance.undeclared"),
+    ("kind", "memory.instance.kind-mismatch"),
+    ("instance tenant", "memory.instance.tenant-mismatch"),
+    ("request tenant", "memory.instance.tenant-mismatch"),
+    ("no person", "memory.identity.person-unknown"),
+    ("other person", "memory.identity.person-mismatch"),
+    ("no machine", "memory.identity.machine-unknown"),
+    ("revoked", "memory.identity.machine-revoked"),
+    ("signature", "memory.identity.signature-invalid"),
+    ("no membership", "memory.access.forbidden"),
+    ("too large", "memory.catalog.too-large"),
+]
+
+
+@pytest.mark.parametrize("first", range(len(RULES) + 1), ids=[*(r[0] for r in RULES), "none"])
+def test_first_failing_rule_decides_the_refusal(first, monkeypatch):
+    """Em cada caso, a regra e todas as seguintes falham ao mesmo tempo."""
+    wrong = {name for name, _ in RULES[first:]}
+    sender = Sender()
+
+    kind = ORGANIZATION if "kind" in wrong else TEAM
+    tenant = "outra-empresa" if "instance tenant" in wrong else TENANT
+    declaration = None if "undeclared" in wrong else InstanceDeclaration(kind, tenant)
+    database = team_database(declaration=declaration)
+    login = login_of(PERSON)
+    if "no person" not in wrong:
+        database.add_person(login, OTHER_PERSON if "other person" in wrong else PERSON)
+    if "no machine" not in wrong:
+        database.put_machine(sender.machine)
+        if "revoked" in wrong:
+            database.revoke_machine(sender.machine["machine_id"])
+    if "no membership" not in wrong:
+        database.add_member(PERSON, TEAM_ID, "builder")
+
+    request = read_of(
+        sender, tenant_id="empresa-do-pedido" if "request tenant" in wrong else TENANT
+    )
+    if "signature" in wrong:
+        request["created_at"] = "2026-12-28T23:59:59Z"
+
+    # O limite é o tamanho da resposta aceita, ou um byte a menos.
+    size = len(operation_line("ok", **answered(request)))
+    limit = size - 1 if "too large" in wrong else size
+    monkeypatch.setattr(team_identity_access, "MAX_ANSWER_BYTES", limit)
+
+    if first == len(RULES):
+        assert send(database, request, login) == answered(request)
+    else:
+        assert_refused(RULES[first][1], database, request, login)
+
+
+LIMIT = 1_048_576
+
+
+def catalog_for(request, size):
+    """Um catálogo com que a linha da resposta a este pedido tem `size` bytes."""
+    catalog = [
+        {**CATALOG[0], "kind": "component", "id": f"item-{number:05}", "title": "Peça"}
+        for number in range(5_000)
+    ]
+    missing = size - len(operation_line("ok", **answered(request, catalog=catalog)))
+    assert missing > 0
+    for item in catalog:
+        added = min(missing, 160 - len(item["title"]))
+        item["title"] += "x" * added
+        missing -= added
+    assert missing == 0
+    return catalog
+
+
+def test_answer_is_whole_up_to_the_limit(monkeypatch):
+    """Pelo comando `request`, com o limite de verdade, nos bytes que saem."""
+    sender = Sender()
+    request = read_of(sender)
+    database = team_database(sender.machine)
+    monkeypatch.setattr(commands, "configured_tenant", lambda: TENANT)
+    monkeypatch.setattr(commands, "team_connection", nullcontext)
+    monkeypatch.setattr(
+        commands, "PostgresRequestInstance", lambda _: database.connect(login_of(PERSON))
+    )
+
+    def output(catalog):
+        database.put_catalog(catalog)
+        result = CliRunner().invoke(cli, ["team-memory", "request"], input=json.dumps(request))
+        assert result.stderr == ""
+        return result.exit_code, result.stdout_bytes
+
+    whole = catalog_for(request, LIMIT)
+    code, written = output(whole)
+    assert (code, len(written)) == (0, LIMIT)
+    assert written.count(b"\n") == 1 and written.endswith(b"}\n")
+    assert json.loads(written) == {
+        "schema": "orkmind.team-memory-operation/v1",
+        "state": "ok",
+        **answered(request, catalog=whole),
+    }
+
+    refusal = operation_line("refused", error="memory.catalog.too-large").encode()
+    assert output(catalog_for(request, LIMIT + 1)) == (1, refusal)
+
+
+def test_line_break_is_measured_as_the_system_writes_it(monkeypatch):
+    """Onde a quebra ocupa dois bytes, a linha que caberia com um só é recusada."""
+    sender = Sender()
+    request = read_of(sender)
+    database = team_database(sender.machine)
+    size = len(operation_line("ok", **answered(request)))
+    monkeypatch.setattr(team_identity_access.os, "linesep", "\r\n")
+    monkeypatch.setattr(team_identity_access, "MAX_ANSWER_BYTES", size)
+    assert_refused("memory.catalog.too-large", database, request)
+    monkeypatch.setattr(team_identity_access, "MAX_ANSWER_BYTES", size + 1)
+    assert send(database, request) == answered(request)
 
 
 def test_instance_without_the_operation_refuses_it(monkeypatch):
