@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A instância do Time da 0.6.0 precisa ser atualizada para receber envios.** Atualize o pacote, rode
+  `orkmind team-memory declare --instance team` com o login de operação, troque os ids antigos com
+  `rename-person` e cadastre as máquinas com `add-machine`. `declare` cria só o que falta, mantém os
+  dados e responde `atualizado`. A leitura continua funcionando antes da atualização, e a instância da
+  Organização não muda. Os passos estão em `docs/team-memory.md`, na seção "Vindo da 0.6.0".
+- A instância do Time passa a exigir o PostgreSQL 14 ou mais novo.
+- `add-person` já dá ao login a leitura das tabelas de controle da instância do Time, que antes vinha
+  só com o vínculo. O catálogo e as memórias continuam exigindo vínculo ativo.
+- `cryptography` passa a ser dependência base, para conferir assinaturas. O extra `encryption` continua
+  existindo.
+
+### Added
+
+- **Envio identificado de memórias ao time (RM-121 F3 do orkastery)**: `orkmind team-memory request`
+  recebe um pedido assinado e só o aceita de pessoa e máquina cadastradas, com vínculo ativo no time. O
+  pedido aceito fica guardado à espera de revisão, que virá numa versão futura, e ainda não é memória do
+  time. Repetir o mesmo pedido responde `igual` e não grava de novo.
+- **Cadastro de máquinas**: `add-machine` e `revoke-machine`, só para o login de operação. A revogação é
+  definitiva.
+- **`rename-person`**, que troca o id de uma pessoa cadastrada na 0.6.0 pelo id da conta dela na forja,
+  sem mudar o login nem os vínculos.
+- **Contrato `orkmind.team-identity/v1`**, em `src/orkmind/contracts/team-identity.v1.json`, com
+  assinatura Ed25519 e as recusas `memory.identity.*`. O corpus `tests/fixtures/team-identity-v1.json` é
+  o do `ork`, byte a byte. Os contratos `orkmind.team-memory/v1` e `orkmind.team-memory-index-entry/v1`
+  não mudam.
+- **Regras por linha para máquinas e pedidos**: o PostgreSQL recusa o pedido de pessoa, máquina ou
+  vínculo que não esteja ativo, também para quem se conecta sem passar pelo comando. Cada pessoa lê só
+  os próprios pedidos. O banco não confere a assinatura, e quem o administra lê todos os pedidos.
+
 ## [0.6.0] - 2026-12-23
 
 ### Changed

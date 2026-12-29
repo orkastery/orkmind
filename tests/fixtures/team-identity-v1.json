@@ -1,0 +1,1720 @@
+{
+  "schema": "orkmind.team-identity/v1",
+  "examples": {
+    "registration": {
+      "schema": "orkmind.team-identity-registration/v1",
+      "machine": {
+        "schema": "orkmind.team-identity-machine/v1",
+        "tenant_id": "empresa-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+        "issued_at": "2026-12-28T12:00:00Z",
+        "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+      },
+      "evidence": {
+        "forge": "github",
+        "host": "github.com",
+        "id": 1001,
+        "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+        "sha256": "848d94c6ca007b1e2742cec748e8281121cfed9f322812131ef1f204d5871fce"
+      }
+    },
+    "identity_check": {
+      "schema": "orkmind.team-identity-request/v1",
+      "request_id": "11111111-1111-4111-8111-111111111111",
+      "tenant_id": "empresa-exemplo",
+      "team_id": "time-exemplo",
+      "person_id": "github:github.com/9000000000000001",
+      "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+      "operation": "identity.check",
+      "created_at": "2026-12-28T12:05:00Z",
+      "payload": null,
+      "signature": "gvcjoRwxPQge/90megscmVORXM2N3Zc5mi2W6uoJsGrJkiVwaOMWAm8hISYzSO8F+Om/4YJ77JgkmEDxIk9xAw=="
+    },
+    "memory_submit": {
+      "schema": "orkmind.team-identity-request/v1",
+      "request_id": "22222222-2222-4222-8222-222222222222",
+      "tenant_id": "empresa-exemplo",
+      "team_id": "time-exemplo",
+      "person_id": "github:github.com/9000000000000001",
+      "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+      "operation": "memory.submit",
+      "created_at": "2026-12-28T12:10:00Z",
+      "payload": {
+        "schema": "orkmind.team-memory-record/v1",
+        "tenant_id": "empresa-exemplo",
+        "id": "memoria-exemplo-1",
+        "title": "Ordem de publicação do serviço",
+        "content": "Publique o esquema antes do serviço.\nO caminho \"C:\\fila\" é só um exemplo 🙂",
+        "importance": "important",
+        "context": {
+          "kind": "component",
+          "id": "componente-exemplo"
+        },
+        "layer_tags": [
+          {
+            "layer": "engineering",
+            "context": {
+              "kind": "platform",
+              "id": "plataforma-exemplo"
+            }
+          }
+        ],
+        "team_id": "time-exemplo",
+        "author": {
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "profile": "builder"
+        }
+      },
+      "signature": "IZm/8hpDmm8Osx2CDzfb7J9Q1PZyayVpKV99UknT+bVVuRmRn/N59M/nxTJXWog6XlkkKkPm9eXAqRDEf+EsAA=="
+    }
+  },
+  "cases": [
+    {
+      "name": "registration from GitHub",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "848d94c6ca007b1e2742cec748e8281121cfed9f322812131ef1f204d5871fce"
+        }
+      },
+      "reason": null
+    },
+    {
+      "name": "registration from GitLab with port",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "gitlab:gitlab.example.com:8443/42",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "e9l4ccVc+IX90dkbWxuctlZDBeBHhiMl6rC86sp/oPEK7lpZXQuTcKouwpuEJleN/iNDCSTCpFXvf/wbUbCgCQ=="
+        },
+        "evidence": {
+          "forge": "gitlab",
+          "host": "gitlab.example.com:8443",
+          "id": 77,
+          "endpoint": "projects/empresa%2Fgrupo%2Frede/issues/5/notes/77",
+          "sha256": "5a6f66d6f1cdeb773aa40f1f7b5af949597325a774e9744048da35926fa49dae"
+        }
+      },
+      "reason": null
+    },
+    {
+      "name": "registration without evidence",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration with unknown field",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "848d94c6ca007b1e2742cec748e8281121cfed9f322812131ef1f204d5871fce"
+        },
+        "note": "x"
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration machine with unknown field",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "hostname": "example",
+          "signature": "8oI+YEXi/7H/MJgni7D1ALbSHSDXhC9oEbxcp2Yol2RiL/pL28+tW0CX8K23MfAcm1Z3uBNU52CJHOC3XL5OAA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "baa5b4f33c19c71c6e69642938b46227dc4d6f571f862f6311a4d8278ffe2cdc"
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration machine without issued_at",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "848d94c6ca007b1e2742cec748e8281121cfed9f322812131ef1f204d5871fce"
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration machine_id of another key",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:0000000000000000000000000000000000000000000000000000000000000000",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "ZccKehvexnxHVJR//OfEJowRvTq+VCBBpXGTUOoY1ic4/gNT9DcG4QOHYHpSQtlJzmUtdpIcgykSHj4U/HxyDg=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "727830b3e98a3ad2102f2a1dd976386977d4a9286d6fcbe55b98671b487f7610"
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration public_key with another prefix",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VuAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "S5wsRWyIavAd0qcxx6xn3jEDWxYoelELJHqeUwTuGisSD8J7DBE74wReqKSHOjSEAR61llokU2w6Fv/0m4syCA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "1505eb078c1a40826a36a5ed6d8840a9d491266f1b54491c47a93ee9564b4e01"
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration person_id with login",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/example",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "OOs/pFeji96wVmyHQ/pq3nZOlk0+yB0cswxC7gnkBpi42GUm1OtxSwLqUyGui3+VDq/cqDUe5FnA9uid2TvfDQ=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "e6be5996dcd4c2a6dbe1995b69f5aea50088a39687433bae0ddeaab5fbb5a33b"
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration person_id above the safe integer",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9007199254740992",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "/g78M8tpqgFp5DTnMOFs2D6KwIfoXgZm7DAOWciD4/YcYADsvIBfMDemYUPyEebV2DtcPSMzcsj3Qvvcvr6RBQ=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "7dd970b51c4ac5f2cacb296fe43436f7b2781e2e49dd6f5858e472c43b0245a3"
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration issued_at without time",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28",
+          "signature": "sBTR30DxCVBWay6yocN87VXnSj8f30uTpJV8HjOJFiWrWdlI1xPm5lyUqX8cz8Z7sgprOCQG/2+ZHwD0OhRgCg=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "2afeb813257ab140342024933466ecbae6696e77ec37fd761758262acf4d1e62"
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration tenant_id with space",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "iAVaRHhdbvg/u3TPPkFxDOyR7Mgd98PblWnYAdtmgiKjS1fOkpZAjdsd1PNXhY8/lQVSfO/BxbQNnrUqO0TxBw=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "6a77d4de32c174ba862903e4d96de5d77d7171cf8b187da3c0e3931ffcb0b3de"
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration signature is not base64 of 64 bytes",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "AAAA"
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "bf917ce9815a2518ed7612096db5d235b3cc32b85a9b7a1733b64f0274398a19"
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration evidence id as text",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": "1001",
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "848d94c6ca007b1e2742cec748e8281121cfed9f322812131ef1f204d5871fce"
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration evidence id zero",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 0,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/0",
+          "sha256": "848d94c6ca007b1e2742cec748e8281121cfed9f322812131ef1f204d5871fce"
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration evidence endpoint of a pull request review",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/pulls/comments/1001",
+          "sha256": "848d94c6ca007b1e2742cec748e8281121cfed9f322812131ef1f204d5871fce"
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration evidence sha256 in uppercase",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "848D94C6CA007B1E2742CEC748E8281121CFED9F322812131EF1F204D5871FCE"
+        }
+      },
+      "reason": "memory.identity.registration-invalid"
+    },
+    {
+      "name": "registration tenant changed without signing again",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "outra-empresa",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "493210a689c2918be5b9ed92eeb12b6e2d9f9a75a48d1afa057fab46431307ed"
+        }
+      },
+      "reason": "memory.identity.signature-invalid"
+    },
+    {
+      "name": "registration signature comes before evidence",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:01Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1002,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "34720f843ec04e094aeec44e3648df778d06a6e9a4e8f879e3095403014f8a8c"
+        }
+      },
+      "reason": "memory.identity.signature-invalid"
+    },
+    {
+      "name": "registration evidence of another forge",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "gitlab",
+          "host": "github.com",
+          "id": 77,
+          "endpoint": "projects/empresa%2Fgrupo%2Frede/issues/5/notes/77",
+          "sha256": "848d94c6ca007b1e2742cec748e8281121cfed9f322812131ef1f204d5871fce"
+        }
+      },
+      "reason": "memory.identity.evidence-mismatch"
+    },
+    {
+      "name": "registration evidence of another host",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.example.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "848d94c6ca007b1e2742cec748e8281121cfed9f322812131ef1f204d5871fce"
+        }
+      },
+      "reason": "memory.identity.evidence-mismatch"
+    },
+    {
+      "name": "registration endpoint of another forge",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "projects/empresa-exemplo%2Frede/issues/5/notes/1001",
+          "sha256": "848d94c6ca007b1e2742cec748e8281121cfed9f322812131ef1f204d5871fce"
+        }
+      },
+      "reason": "memory.identity.evidence-mismatch"
+    },
+    {
+      "name": "registration endpoint of another comment",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1002",
+          "sha256": "848d94c6ca007b1e2742cec748e8281121cfed9f322812131ef1f204d5871fce"
+        }
+      },
+      "reason": "memory.identity.evidence-mismatch"
+    },
+    {
+      "name": "registration evidence of another declaration",
+      "value": {
+        "schema": "orkmind.team-identity-registration/v1",
+        "machine": {
+          "schema": "orkmind.team-identity-machine/v1",
+          "tenant_id": "empresa-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+          "issued_at": "2026-12-28T12:00:00Z",
+          "signature": "+gJu1cDWwnxcYdF29y+vWfbEbQn8cTUMeRBZZs1cS20NPz24IvHCd0i18h+LEqcsCJac2mm25StFLlfYHCEWBA=="
+        },
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 1001,
+          "endpoint": "repos/empresa-exemplo/rede/issues/comments/1001",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      },
+      "reason": "memory.identity.evidence-mismatch"
+    },
+    {
+      "name": "identity check",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "gvcjoRwxPQge/90megscmVORXM2N3Zc5mi2W6uoJsGrJkiVwaOMWAm8hISYzSO8F+Om/4YJ77JgkmEDxIk9xAw=="
+      },
+      "reason": null
+    },
+    {
+      "name": "memory submit",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "22222222-2222-4222-8222-222222222222",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:00Z",
+        "payload": {
+          "schema": "orkmind.team-memory-record/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "memoria-exemplo-1",
+          "title": "Ordem de publicação do serviço",
+          "content": "Publique o esquema antes do serviço.\nO caminho \"C:\\fila\" é só um exemplo 🙂",
+          "importance": "important",
+          "context": {
+            "kind": "component",
+            "id": "componente-exemplo"
+          },
+          "layer_tags": [
+            {
+              "layer": "engineering",
+              "context": {
+                "kind": "platform",
+                "id": "plataforma-exemplo"
+              }
+            }
+          ],
+          "team_id": "time-exemplo",
+          "author": {
+            "person_id": "github:github.com/9000000000000001",
+            "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+            "profile": "builder"
+          }
+        },
+        "signature": "IZm/8hpDmm8Osx2CDzfb7J9Q1PZyayVpKV99UknT+bVVuRmRn/N59M/nxTJXWog6XlkkKkPm9eXAqRDEf+EsAA=="
+      },
+      "reason": null
+    },
+    {
+      "name": "identity check from GitLab with port",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "gitlab:gitlab.example.com:8443/42",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "dJmApJCeT0g4dABVFcKAKGYXZsYeaYC54fhQoHAlYY1hFLnIbz6WKBRiiYiMS2ySFiM8o4oaZIFHqdQRZxR3Ag=="
+      },
+      "reason": null
+    },
+    {
+      "name": "request with the largest account id",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9007199254740991",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "iU6frySdAJmOQpwFfTMQ4px5QajGb9vdXMSKFBGOOzVGhov7J7FnmE2pdslPmBRYBRVq8ArciHVSTm7epuJGDw=="
+      },
+      "reason": null
+    },
+    {
+      "name": "request is null",
+      "value": null,
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "request is text",
+      "value": "x",
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "request is a list",
+      "value": [
+        {
+          "schema": "orkmind.team-identity-request/v1",
+          "request_id": "11111111-1111-4111-8111-111111111111",
+          "tenant_id": "empresa-exemplo",
+          "team_id": "time-exemplo",
+          "person_id": "github:github.com/9000000000000001",
+          "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+          "operation": "identity.check",
+          "created_at": "2026-12-28T12:05:00Z",
+          "payload": null,
+          "signature": "gvcjoRwxPQge/90megscmVORXM2N3Zc5mi2W6uoJsGrJkiVwaOMWAm8hISYzSO8F+Om/4YJ77JgkmEDxIk9xAw=="
+        }
+      ],
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "request with another schema version",
+      "value": {
+        "schema": "orkmind.team-identity-request/v2",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "UThqVgxMvnrbmGY+d9HPJmBRZJM0Ll82gVLkXwun5xzpLalpUeTZBvE7+92AZSqfwjwrKIGAEtzCqOtpMpZ/AA=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "request without person_id",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "gvcjoRwxPQge/90megscmVORXM2N3Zc5mi2W6uoJsGrJkiVwaOMWAm8hISYzSO8F+Om/4YJ77JgkmEDxIk9xAw=="
+      },
+      "reason": "memory.identity.person-missing"
+    },
+    {
+      "name": "request with null person_id",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": null,
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "gvcjoRwxPQge/90megscmVORXM2N3Zc5mi2W6uoJsGrJkiVwaOMWAm8hISYzSO8F+Om/4YJ77JgkmEDxIk9xAw=="
+      },
+      "reason": "memory.identity.person-missing"
+    },
+    {
+      "name": "request with empty person_id",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "gvcjoRwxPQge/90megscmVORXM2N3Zc5mi2W6uoJsGrJkiVwaOMWAm8hISYzSO8F+Om/4YJ77JgkmEDxIk9xAw=="
+      },
+      "reason": "memory.identity.person-missing"
+    },
+    {
+      "name": "request without machine_id",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "gvcjoRwxPQge/90megscmVORXM2N3Zc5mi2W6uoJsGrJkiVwaOMWAm8hISYzSO8F+Om/4YJ77JgkmEDxIk9xAw=="
+      },
+      "reason": "memory.identity.machine-missing"
+    },
+    {
+      "name": "request with empty machine_id",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "gvcjoRwxPQge/90megscmVORXM2N3Zc5mi2W6uoJsGrJkiVwaOMWAm8hISYzSO8F+Om/4YJ77JgkmEDxIk9xAw=="
+      },
+      "reason": "memory.identity.machine-missing"
+    },
+    {
+      "name": "request without signature",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null
+      },
+      "reason": "memory.identity.signature-missing"
+    },
+    {
+      "name": "request with null signature",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": null
+      },
+      "reason": "memory.identity.signature-missing"
+    },
+    {
+      "name": "request without person, machine and signature",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null
+      },
+      "reason": "memory.identity.person-missing"
+    },
+    {
+      "name": "request without machine and signature",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null
+      },
+      "reason": "memory.identity.machine-missing"
+    },
+    {
+      "name": "missing signature comes before unknown operation",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.approve",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null
+      },
+      "reason": "memory.identity.signature-missing"
+    },
+    {
+      "name": "request with unknown operation",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.approve",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "DLZ+Mwmat0nC91Tqvl93ZTf9BypQ3VZK+nHytrcGUlfTKPPugUDb6xb2e9ef/gwd0x12lcnmAwIN9Y5Qa91QCg=="
+      },
+      "reason": "memory.identity.operation-unsupported"
+    },
+    {
+      "name": "unknown operation comes before the form",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "x",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.approve",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "gvcjoRwxPQge/90megscmVORXM2N3Zc5mi2W6uoJsGrJkiVwaOMWAm8hISYzSO8F+Om/4YJ77JgkmEDxIk9xAw=="
+      },
+      "reason": "memory.identity.operation-unsupported"
+    },
+    {
+      "name": "request with operation that is not text",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": 1,
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "onAxomnWfi9aMH0/jvV5QQ6TW3lB7xG7sYzJwn751/kB3EurYlD+Di9LAVPNK4FIIbKBlvEfRgIy2o3X4zXmBQ=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "request without operation",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "gvcjoRwxPQge/90megscmVORXM2N3Zc5mi2W6uoJsGrJkiVwaOMWAm8hISYzSO8F+Om/4YJ77JgkmEDxIk9xAw=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "request with unknown field",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "login": "example",
+        "signature": "HtDf+c3ll77+pL+EOfodG5cbfsxeIYCYGBbEGk2Ev4h2ntXLDBu0+e8BUZmi77SZ9ijoPNnNXODiik++RgCrAQ=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "request without created_at",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "payload": null,
+        "signature": "gvcjoRwxPQge/90megscmVORXM2N3Zc5mi2W6uoJsGrJkiVwaOMWAm8hISYzSO8F+Om/4YJ77JgkmEDxIk9xAw=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "request without payload",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "signature": "gvcjoRwxPQge/90megscmVORXM2N3Zc5mi2W6uoJsGrJkiVwaOMWAm8hISYzSO8F+Om/4YJ77JgkmEDxIk9xAw=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "request_id in uppercase",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "dYWuHpHpfZ82Er/E3xDeqJ5OSfhQlB7MiENbOfFS/TTp+gGeUoYLALaEQ2H1bgHN8b7EoElXcwJwT3m7WwmsCw=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "request_id of another UUID version",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-1111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "W6QQJyKvoZr9LZ31sVuYtbvFAjRKTMqU6ccXMdZJatZq74BCjq98voFyuKM6iNkUaLpyTt2by1ZnGwnSIOwQCg=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "person_id with uppercase host",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:GitHub.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "YN978EdJOVFIRzZydfTNoIrA4BG6nERbh1U+yeBMa3f2fNEL0jSN6oH1vgmDOXPmnJjEiTL+ZBokk7NMtFuBAQ=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "person_id with leading zero",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/042",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "IAc6A2Tf2bUVCAtm5IP22eQpHQYEPuC+jSI5W2gyl/ndQXlZOqnvLom+2IjFOk6uEkkosNWNcJXPm3wZDjpWCA=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "person_id above the safe integer",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9007199254740992",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "UwOstDeQIP6wByY5bkclRkjEpoiHrXR79ILHvw50qf1njTtf6o9hMF6AItPZE/lOuR0gKyAb/dzmSODUNx1mDQ=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "person_id of another forge",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "bitbucket:bitbucket.org/42",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "In/V4YWDFWSV+U+0+6ZluiiwehS1aoXcfT3hfrZBAGUrJj5/ToTubq8yaVGfmzDN973ElK9VbWlcxmi57BxNCQ=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "machine_id in uppercase",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06E3FD8FDA29BB60AB59557DE61EDB0AECDB231134BE30E75B455F8E1B792FA9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "YKK/AkdhqPq6LGoKC4gdUOi2ANF9ntKVAaSmtqzrepisdHvyl24ZbDk6Nf5M5W/k1gHvxzrwvMn88UEKW78EDg=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "team_id with 161 characters",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "aRncvkAEn1kGo2lsxgApYjpOeLVYRbDWn8MjOI6g7njsxk2tecrnz8JJOxhvdOTME+iQwZh4vX/k2LrAbm/2Bw=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "created_at with milliseconds",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00.000Z",
+        "payload": null,
+        "signature": "RaIlVP6B5iMxATdgWimWaJwV4Q5Q6toDy7a2CmgB14lUqIRqAyS8FBlIOvIS6Mb4EjQ5HYWlTJgfQtKFfTo3Dg=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "created_at with offset",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T09:05:00-03:00",
+        "payload": null,
+        "signature": "pJX5DUTHYCPpwqylP07oDEjC9QYgN5W0P84X4S8sB0PvOzwOz8rkbvw+6+4Pz9XyyT6KQkTf/Ezyglitv79yAg=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "signature without padding",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "gvcjoRwxPQge/90megscmVORXM2N3Zc5mi2W6uoJsGrJkiVwaOMWAm8hISYzSO8F+Om/4YJ77JgkmEDxIk9xAw"
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "identity check with payload",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": {},
+        "signature": "9CPwjuvrIedRQUj0sZCeuYORwMVye9AtceO5XNTMbjMl6LipZOn4BqeLqpjY7OOlBv844uTH5WF6uKrCX/DsDA=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "memory submit with null payload",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "22222222-2222-4222-8222-222222222222",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:00Z",
+        "payload": null,
+        "signature": "tR5J2A/8WMsZRpplPK+EKkeV9+r5KEn/1MIDuidyZjwi64Uauex/TlAvHlVXcdPUPj3eVBoEHSbceBObjeNmAw=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "memory submit with a list as payload",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "22222222-2222-4222-8222-222222222222",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:00Z",
+        "payload": [],
+        "signature": "0CrJ1XaB5vO+R7uWOPes07kBFG23aw1KoISe6wSevx+DU38Kgj+gEpuki2Oubbib6x7yDITPYqa3y6V6UfV1BA=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "text with U+0000",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "22222222-2222-4222-8222-222222222222",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:00Z",
+        "payload": {
+          "schema": "orkmind.team-memory-record/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "memoria-exemplo-1",
+          "title": "Ordem de publicação do serviço",
+          "content": "a\u0000b",
+          "importance": "important",
+          "context": {
+            "kind": "component",
+            "id": "componente-exemplo"
+          },
+          "layer_tags": [
+            {
+              "layer": "engineering",
+              "context": {
+                "kind": "platform",
+                "id": "plataforma-exemplo"
+              }
+            }
+          ],
+          "team_id": "time-exemplo",
+          "author": {
+            "person_id": "github:github.com/9000000000000001",
+            "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+            "profile": "builder"
+          }
+        },
+        "signature": "IZm/8hpDmm8Osx2CDzfb7J9Q1PZyayVpKV99UknT+bVVuRmRn/N59M/nxTJXWog6XlkkKkPm9eXAqRDEf+EsAA=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "text with a lone high surrogate",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "22222222-2222-4222-8222-222222222222",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:00Z",
+        "payload": {
+          "schema": "orkmind.team-memory-record/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "memoria-exemplo-1",
+          "title": "Ordem de publicação do serviço",
+          "content": "a\ud800b",
+          "importance": "important",
+          "context": {
+            "kind": "component",
+            "id": "componente-exemplo"
+          },
+          "layer_tags": [
+            {
+              "layer": "engineering",
+              "context": {
+                "kind": "platform",
+                "id": "plataforma-exemplo"
+              }
+            }
+          ],
+          "team_id": "time-exemplo",
+          "author": {
+            "person_id": "github:github.com/9000000000000001",
+            "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+            "profile": "builder"
+          }
+        },
+        "signature": "IZm/8hpDmm8Osx2CDzfb7J9Q1PZyayVpKV99UknT+bVVuRmRn/N59M/nxTJXWog6XlkkKkPm9eXAqRDEf+EsAA=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "text with a lone low surrogate",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "22222222-2222-4222-8222-222222222222",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:00Z",
+        "payload": {
+          "schema": "orkmind.team-memory-record/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "memoria-exemplo-1",
+          "title": "\udc00",
+          "content": "Publique o esquema antes do serviço.\nO caminho \"C:\\fila\" é só um exemplo 🙂",
+          "importance": "important",
+          "context": {
+            "kind": "component",
+            "id": "componente-exemplo"
+          },
+          "layer_tags": [
+            {
+              "layer": "engineering",
+              "context": {
+                "kind": "platform",
+                "id": "plataforma-exemplo"
+              }
+            }
+          ],
+          "team_id": "time-exemplo",
+          "author": {
+            "person_id": "github:github.com/9000000000000001",
+            "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+            "profile": "builder"
+          }
+        },
+        "signature": "IZm/8hpDmm8Osx2CDzfb7J9Q1PZyayVpKV99UknT+bVVuRmRn/N59M/nxTJXWog6XlkkKkPm9eXAqRDEf+EsAA=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "field name with a lone surrogate",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "22222222-2222-4222-8222-222222222222",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:00Z",
+        "payload": {
+          "schema": "orkmind.team-memory-record/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "memoria-exemplo-1",
+          "title": "Ordem de publicação do serviço",
+          "content": "Publique o esquema antes do serviço.\nO caminho \"C:\\fila\" é só um exemplo 🙂",
+          "importance": "important",
+          "context": {
+            "kind": "component",
+            "id": "componente-exemplo"
+          },
+          "layer_tags": [
+            {
+              "layer": "engineering",
+              "context": {
+                "kind": "platform",
+                "id": "plataforma-exemplo"
+              }
+            }
+          ],
+          "team_id": "time-exemplo",
+          "author": {
+            "person_id": "github:github.com/9000000000000001",
+            "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+            "profile": "builder"
+          },
+          "x\ud800": "a"
+        },
+        "signature": "IZm/8hpDmm8Osx2CDzfb7J9Q1PZyayVpKV99UknT+bVVuRmRn/N59M/nxTJXWog6XlkkKkPm9eXAqRDEf+EsAA=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "request_id changed without signing again",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:00Z",
+        "payload": {
+          "schema": "orkmind.team-memory-record/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "memoria-exemplo-1",
+          "title": "Ordem de publicação do serviço",
+          "content": "Publique o esquema antes do serviço.\nO caminho \"C:\\fila\" é só um exemplo 🙂",
+          "importance": "important",
+          "context": {
+            "kind": "component",
+            "id": "componente-exemplo"
+          },
+          "layer_tags": [
+            {
+              "layer": "engineering",
+              "context": {
+                "kind": "platform",
+                "id": "plataforma-exemplo"
+              }
+            }
+          ],
+          "team_id": "time-exemplo",
+          "author": {
+            "person_id": "github:github.com/9000000000000001",
+            "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+            "profile": "builder"
+          }
+        },
+        "signature": "IZm/8hpDmm8Osx2CDzfb7J9Q1PZyayVpKV99UknT+bVVuRmRn/N59M/nxTJXWog6XlkkKkPm9eXAqRDEf+EsAA=="
+      },
+      "reason": "memory.identity.signature-invalid"
+    },
+    {
+      "name": "team_id changed without signing again",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "22222222-2222-4222-8222-222222222222",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "outro-time",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:00Z",
+        "payload": {
+          "schema": "orkmind.team-memory-record/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "memoria-exemplo-1",
+          "title": "Ordem de publicação do serviço",
+          "content": "Publique o esquema antes do serviço.\nO caminho \"C:\\fila\" é só um exemplo 🙂",
+          "importance": "important",
+          "context": {
+            "kind": "component",
+            "id": "componente-exemplo"
+          },
+          "layer_tags": [
+            {
+              "layer": "engineering",
+              "context": {
+                "kind": "platform",
+                "id": "plataforma-exemplo"
+              }
+            }
+          ],
+          "team_id": "time-exemplo",
+          "author": {
+            "person_id": "github:github.com/9000000000000001",
+            "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+            "profile": "builder"
+          }
+        },
+        "signature": "IZm/8hpDmm8Osx2CDzfb7J9Q1PZyayVpKV99UknT+bVVuRmRn/N59M/nxTJXWog6XlkkKkPm9eXAqRDEf+EsAA=="
+      },
+      "reason": "memory.identity.signature-invalid"
+    },
+    {
+      "name": "created_at changed without signing again",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "22222222-2222-4222-8222-222222222222",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:01Z",
+        "payload": {
+          "schema": "orkmind.team-memory-record/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "memoria-exemplo-1",
+          "title": "Ordem de publicação do serviço",
+          "content": "Publique o esquema antes do serviço.\nO caminho \"C:\\fila\" é só um exemplo 🙂",
+          "importance": "important",
+          "context": {
+            "kind": "component",
+            "id": "componente-exemplo"
+          },
+          "layer_tags": [
+            {
+              "layer": "engineering",
+              "context": {
+                "kind": "platform",
+                "id": "plataforma-exemplo"
+              }
+            }
+          ],
+          "team_id": "time-exemplo",
+          "author": {
+            "person_id": "github:github.com/9000000000000001",
+            "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+            "profile": "builder"
+          }
+        },
+        "signature": "IZm/8hpDmm8Osx2CDzfb7J9Q1PZyayVpKV99UknT+bVVuRmRn/N59M/nxTJXWog6XlkkKkPm9eXAqRDEf+EsAA=="
+      },
+      "reason": "memory.identity.signature-invalid"
+    },
+    {
+      "name": "payload changed without signing again",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "22222222-2222-4222-8222-222222222222",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:00Z",
+        "payload": {
+          "schema": "orkmind.team-memory-record/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "memoria-exemplo-1",
+          "title": "Ordem de publicação do serviço",
+          "content": "Publique o esquema antes do serviço.\nO caminho \"C:\\fila\" é só um exemplo 🙂",
+          "importance": "low",
+          "context": {
+            "kind": "component",
+            "id": "componente-exemplo"
+          },
+          "layer_tags": [
+            {
+              "layer": "engineering",
+              "context": {
+                "kind": "platform",
+                "id": "plataforma-exemplo"
+              }
+            }
+          ],
+          "team_id": "time-exemplo",
+          "author": {
+            "person_id": "github:github.com/9000000000000001",
+            "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+            "profile": "builder"
+          }
+        },
+        "signature": "IZm/8hpDmm8Osx2CDzfb7J9Q1PZyayVpKV99UknT+bVVuRmRn/N59M/nxTJXWog6XlkkKkPm9eXAqRDEf+EsAA=="
+      },
+      "reason": "memory.identity.signature-invalid"
+    },
+    {
+      "name": "signature of another request",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "11111111-1111-4111-8111-111111111111",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:05:00Z",
+        "payload": null,
+        "signature": "IZm/8hpDmm8Osx2CDzfb7J9Q1PZyayVpKV99UknT+bVVuRmRn/N59M/nxTJXWog6XlkkKkPm9eXAqRDEf+EsAA=="
+      },
+      "reason": "memory.identity.signature-invalid"
+    },
+    {
+      "name": "signature comes before author",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "22222222-2222-4222-8222-222222222222",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:00Z",
+        "payload": {
+          "schema": "orkmind.team-memory-record/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "memoria-exemplo-1",
+          "title": "Ordem de publicação do serviço",
+          "content": "Publique o esquema antes do serviço.\nO caminho \"C:\\fila\" é só um exemplo 🙂",
+          "importance": "important",
+          "context": {
+            "kind": "component",
+            "id": "componente-exemplo"
+          },
+          "layer_tags": [
+            {
+              "layer": "engineering",
+              "context": {
+                "kind": "platform",
+                "id": "plataforma-exemplo"
+              }
+            }
+          ],
+          "team_id": "time-exemplo",
+          "author": {
+            "person_id": "github:github.com/42",
+            "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+            "profile": "builder"
+          }
+        },
+        "signature": "IZm/8hpDmm8Osx2CDzfb7J9Q1PZyayVpKV99UknT+bVVuRmRn/N59M/nxTJXWog6XlkkKkPm9eXAqRDEf+EsAA=="
+      },
+      "reason": "memory.identity.signature-invalid"
+    },
+    {
+      "name": "record of another person",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "22222222-2222-4222-8222-222222222222",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:00Z",
+        "payload": {
+          "schema": "orkmind.team-memory-record/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "memoria-exemplo-1",
+          "title": "Ordem de publicação do serviço",
+          "content": "Publique o esquema antes do serviço.\nO caminho \"C:\\fila\" é só um exemplo 🙂",
+          "importance": "important",
+          "context": {
+            "kind": "component",
+            "id": "componente-exemplo"
+          },
+          "layer_tags": [
+            {
+              "layer": "engineering",
+              "context": {
+                "kind": "platform",
+                "id": "plataforma-exemplo"
+              }
+            }
+          ],
+          "team_id": "time-exemplo",
+          "author": {
+            "person_id": "github:github.com/42",
+            "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+            "profile": "builder"
+          }
+        },
+        "signature": "Qjsb4yiILTVlsBzbt0/Sck5sg/OQrna223H1Inx5XuM1KPK0681gqJUWZ1G7HW+hQVZKmJeAym/cptQWFpM8DQ=="
+      },
+      "reason": "memory.identity.author-mismatch"
+    },
+    {
+      "name": "record of another machine",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "22222222-2222-4222-8222-222222222222",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-28T12:10:00Z",
+        "payload": {
+          "schema": "orkmind.team-memory-record/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "memoria-exemplo-1",
+          "title": "Ordem de publicação do serviço",
+          "content": "Publique o esquema antes do serviço.\nO caminho \"C:\\fila\" é só um exemplo 🙂",
+          "importance": "important",
+          "context": {
+            "kind": "component",
+            "id": "componente-exemplo"
+          },
+          "layer_tags": [
+            {
+              "layer": "engineering",
+              "context": {
+                "kind": "platform",
+                "id": "plataforma-exemplo"
+              }
+            }
+          ],
+          "team_id": "time-exemplo",
+          "author": {
+            "person_id": "github:github.com/9000000000000001",
+            "machine_id": "ed25519:0000000000000000000000000000000000000000000000000000000000000000",
+            "profile": "builder"
+          }
+        },
+        "signature": "DDODFUk2ok79T+UZQZEAAsvZcMl9KciDmEPMghYBBUu2ng1BQcJ8zXAN07JxWsy5dd7WWz0kw0nNp5XUaMduBw=="
+      },
+      "reason": "memory.identity.author-mismatch"
+    }
+  ]
+}

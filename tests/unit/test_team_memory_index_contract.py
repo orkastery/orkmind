@@ -23,7 +23,11 @@ from orkmind.store.team_memory_organization import PostgresOrganizationInstance
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/gerar_contrato_team_memory.py"
 CONTRACTS = ROOT / "src/orkmind/contracts"
-CONTRACT_FILES = ("team-memory.v1.json", "team-memory-index-entry.v1.json")
+CONTRACT_FILES = (
+    "team-memory.v1.json",
+    "team-memory-index-entry.v1.json",
+    "team-identity.v1.json",
+)
 CORPUS = json.loads((ROOT / "tests/fixtures/team-memory-v1.json").read_text(encoding="utf-8"))
 RECORDS = [c for c in CORPUS["cases"] if c["valid"]]
 RECORD = next(c["value"] for c in RECORDS if c["name"] == "complete record")
@@ -164,7 +168,7 @@ def test_schema_is_the_canonical_model():
 
 
 @pytest.mark.parametrize("changed", [None, *CONTRACT_FILES])
-def test_script_checks_both_contracts(tmp_path, changed):
+def test_script_checks_every_contract(tmp_path, changed):
     script = tmp_path / "scripts" / SCRIPT.name
     contracts = tmp_path / "src/orkmind/contracts"
     script.parent.mkdir()
