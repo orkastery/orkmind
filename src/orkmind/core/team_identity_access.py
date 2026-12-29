@@ -9,6 +9,7 @@ Machines are registered and revoked only by who operates the instance.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -20,9 +21,15 @@ from orkmind.core.team_identity import MachineId, request_hash, signature_matche
 from orkmind.core.team_memory import PROFILES, validate_record
 from orkmind.core.team_memory_access import TEAM, DeclaredInstance, require_instance
 
+OPERATION_SCHEMA = "orkmind.team-memory-operation/v1"
 _MACHINE_ID: TypeAdapter[str] = TypeAdapter(MachineId)
 # How the endpoint of a comment starts in each forge.
 _ENDPOINT_ROOT = {"github": "repos/", "gitlab": "projects/"}
+
+
+def operation_line(state: str, **fields: Any) -> str:
+    """The whole answer of a command: one line of JSON, only in ASCII, with its line break."""
+    return json.dumps({"schema": OPERATION_SCHEMA, "state": state, **fields}) + "\n"
 
 
 @dataclass(frozen=True)

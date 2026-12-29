@@ -11,7 +11,6 @@ before the configuration is read, and a refusal never repeats any part of it.
 
 from __future__ import annotations
 
-import json
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -21,7 +20,7 @@ from typing import Any
 import click
 
 from orkmind.core.team_identity import MAX_INPUT_BYTES, read_registration, read_request
-from orkmind.core.team_identity_access import handle_request, require_machine_id
+from orkmind.core.team_identity_access import handle_request, operation_line, require_machine_id
 from orkmind.core.team_memory import PROFILES
 from orkmind.core.team_memory_access import ORGANIZATION, TEAM
 from orkmind.core.team_memory_publish import publish_team_index
@@ -42,11 +41,9 @@ from orkmind.store.team_memory_organization import (
     PostgresOrganizationInstance,
 )
 
-SCHEMA = "orkmind.team-memory-operation/v1"
-
 
 def _answer(state: str, **fields: Any) -> None:
-    click.echo(json.dumps({"schema": SCHEMA, "state": state, **fields}))
+    click.echo(operation_line(state, **fields), nl=False)
 
 
 @contextmanager
