@@ -8,15 +8,23 @@ dele, ficam em `tests/unit/test_team_catalog_read.py`. As bases, as pessoas e os
 `bash tests/integration/run_with_postgres.sh <teste>` sobe um PostgreSQL descartável e roda o teste.
 """
 
+import json
+import subprocess
+import sys
+
 import pytest
 
 from orkmind.core import team_identity_access
+from orkmind.core.team_identity_access import operation_line
 from orkmind.core.team_memory_access import TEAM
+from orkmind.store.team_identity import PostgresRequestInstance
 from orkmind.store.team_memory import TeamMemoryStore
 from tests.integration import test_team_identity as identity_cases
 from tests.integration.test_team_identity import (
     F2_TABLES,
     IDENTITY_TABLES,
+    NEW_ID,
+    OLD_ID,
     OTHER_TEAM,
     Commands,
 )
@@ -24,9 +32,11 @@ from tests.unit import test_team_catalog_read as catalog_cases
 from tests.unit import test_team_identity_service as service_cases
 from tests.unit.test_team_catalog_read import (
     CORPUS,
+    LIMIT,
     READ,
     RESPONSE,
     answered,
+    catalog_for,
     corpus_database,
     read_of,
 )
@@ -44,6 +54,8 @@ pytestmark = pytest.mark.integration
 
 databases = identity_cases.databases
 team = identity_cases.team
+previous = identity_cases.previous
+legacy = identity_cases.legacy
 postgres_copy = identity_cases.postgres_copy
 
 FORBIDDEN = "memory.access.forbidden"
@@ -193,6 +205,104 @@ def test_reading_changes_no_table(team, both, monkeypatch):
     monkeypatch.setattr(team_identity_access, "MAX_ANSWER_BYTES", 1)
     assert both.read("a", request) == "memory.catalog.too-large"
     assert team.rows() == before
+
+
+# Cenário 5.
+def test_empty_catalog_is_an_empty_list(team, both):
+    request = read_of(team.senders["a"])
+    assert both.read("a", request) == answered(request)
+    team.connection.execute("DELETE FROM team_memory_catalog")
+    both.memory.put_catalog([])
+    assert both.read("a", request) == answered(request, catalog=[])
+    # Sem vínculo, o catálogo vazio continua sendo recusa.
+    assert both.read("teamless", read_of(team.senders["teamless"])) == FORBIDDEN
+
+
+@pytest.mark.parametrize("change", ["membership", "person"])
+@pytest.mark.parametrize("step", ["active_profile", "list_catalog"])
+def test_access_lost_during_the_reading_is_a_refusal(team, both, step, change, monkeypatch):
+    """O cadastro muda logo antes da consulta do vínculo ou da do catálogo."""
+    request = read_of(team.senders["a"])
+    assert both.read("a", request) == answered(request)
+    original, interrupted = getattr(PostgresRequestInstance, step), []
+
+    def change_first(self, *args):
+        if change == "membership":
+            interrupted.append(team.operations.revoke_member(PERSON, TEAM_ID))
+        else:
+            interrupted.append(team.operations.deactivate_person(PERSON))
+        return original(self, *args)
+
+    monkeypatch.setattr(PostgresRequestInstance, step, change_first)
+    # `Commands` confere que a recusa só traz o código.
+    assert both.commands.request("a", request) == FORBIDDEN
+    assert interrupted == ["atualizado"]
+
+
+# Cenário 6.
+def test_previous_version_answers_after_the_update(legacy, databases, monkeypatch):
+    """Quem já era membro na 0.6.0 lê o que já estava guardado, sem novo cadastro da pessoa."""
+    logins = {**legacy.logins, "operator": legacy.operator}
+    commands = Commands(databases, monkeypatch, legacy.name, logins)
+    request, operate = commands.request, commands.operate
+    before = legacy.rows(F2_TABLES)
+    assert all(before)
+    members = [
+        ("a", "builder", legacy.senders["a"]),
+        ("reader", "reader", legacy.senders["reader"]),
+    ]
+    for name, _, sender in members:
+        assert request(name, read_of(sender)) == "memory.instance.undeclared"
+    assert operate("declare", "--instance", TEAM) == "atualizado"
+    for name, profile, sender in members:
+        sent = read_of(sender)
+        assert request(name, sent) == "memory.identity.machine-unknown"
+        assert operate("add-machine", document=registration_of(signed(sender))) == "criado"
+        assert request(name, sent) == answered(sent, profile)
+    assert legacy.rows(F2_TABLES) == before
+
+    # Quem tem um id antigo lê depois da troca, com o perfil que já tinha.
+    renamed = Sender(NEW_ID)
+    sent = read_of(renamed)
+    assert request("unknown", sent) == "memory.identity.person-mismatch"
+    ids = ("--person", OLD_ID, "--new-person", NEW_ID)
+    assert operate("rename-person", *ids) == "atualizado"
+    assert operate("add-machine", document=registration_of(signed(renamed))) == "criado"
+    assert request("unknown", sent) == answered(sent, "maintainer")
+
+
+# Cenário 7.
+def test_process_output_is_whole_up_to_the_limit(team, both):
+    """Um processo de verdade, com o limite de verdade, nos bytes que ele escreve."""
+    request = read_of(team.senders["a"])
+    assert both.read("a", request) == answered(request)  # Deixa o ambiente na conexão de `a`.
+    team.connection.execute("DELETE FROM team_memory_catalog")
+    store = TeamMemoryStore(team.connection)
+
+    def output(catalog):
+        store.put_catalog(catalog)
+        result = subprocess.run(
+            [sys.executable, "-m", "orkmind.cli.main", "team-memory", "request"],
+            input=json.dumps(request).encode(),
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        assert result.stderr == b""
+        return result.returncode, result.stdout
+
+    whole = catalog_for(request, LIMIT)
+    code, written = output(whole)
+    assert (code, len(written)) == (0, LIMIT)
+    assert written.count(b"\n") == 1 and written.endswith(b"}\n")
+    assert json.loads(written) == {
+        "schema": "orkmind.team-memory-operation/v1",
+        "state": "ok",
+        **answered(request, catalog=whole),
+    }
+
+    refusal = operation_line("refused", error="memory.catalog.too-large").encode()
+    assert output(catalog_for(request, LIMIT + 1)) == (1, refusal)
 
 
 @pytest.fixture
