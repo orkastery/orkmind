@@ -3,7 +3,8 @@
 O que só o banco prova: as tabelas de máquinas e de pedidos, a regra por linha para quem grava sem o
 serviço, a atualização de uma instância da 0.6.0 e o serviço com logins e envios simultâneos reais.
 As regras do contrato, na ordem dele, ficam em `tests/unit/test_team_identity_service.py` e
-`tests/unit/test_team_identity_machines.py`.
+`tests/unit/test_team_identity_machines.py`. O critério de saída, no fim deste arquivo, usa os
+comandos e repete com banco os casos de recusa do primeiro.
 """
 
 import json
@@ -13,9 +14,11 @@ from importlib import resources
 from threading import Barrier
 
 import pytest
+from click.testing import CliRunner
 from psycopg.errors import CheckViolation, ForeignKeyViolation, InsufficientPrivilege
 from psycopg.types.json import Jsonb
 
+from orkmind.cli.main import cli
 from orkmind.core.team_identity import (
     MAX_INPUT_BYTES,
     MAX_SAFE_INTEGER,
@@ -25,12 +28,13 @@ from orkmind.core.team_identity import (
     signature_matches,
 )
 from orkmind.core.team_identity_access import handle_request
-from orkmind.core.team_memory_access import open_team_record
+from orkmind.core.team_memory_access import ORGANIZATION, TEAM, open_team_record
 from orkmind.store.team_identity import PostgresMachineRegistry, PostgresRequestInstance
 from orkmind.store.team_memory import TeamMemoryStore
 from orkmind.store.team_memory_instance import PostgresTeamInstance, TeamOperations
 from orkmind.store.team_memory_organization import OrganizationOperations
 from tests.integration.team_memory_databases import disposable_databases
+from tests.unit import test_team_identity_service as service_cases
 from tests.unit.test_team_identity_machines import REGISTRATION, registration_of, signed
 from tests.unit.test_team_identity_service import (
     CATALOG,
@@ -40,9 +44,11 @@ from tests.unit.test_team_identity_service import (
     OTHER_PERSON,
     PERSON,
     SUBMIT,
+    SUBMIT_HASH,
     TEAM_ID,
     TENANT,
     Sender,
+    login_of,
     received,
     refused,
 )
@@ -132,18 +138,7 @@ class IdentityDatabase:
         return self.databases.connect(self.name, self.logins[name])
 
     def put_machine(self, declaration, **columns):
-        values = {key: declaration[key] for key in ("machine_id", "tenant_id", "person_id")}
-        self.connection.execute(
-            "INSERT INTO team_memory_machines"
-            " (machine_id, tenant_id, person_id, declaration, evidence)"
-            " VALUES (%(machine_id)s, %(tenant_id)s, %(person_id)s, %(declaration)s, %(evidence)s)",
-            {
-                **values,
-                "declaration": Jsonb(declaration),
-                "evidence": Jsonb(EVIDENCE),
-                **columns,
-            },
-        )
+        insert_machine(self.connection, declaration, **columns)
 
     def grant_all(self, name):
         """Dá toda permissão nas tabelas, para sobrar só a regra por linha."""
@@ -201,6 +196,19 @@ def team(databases):
 @pytest.fixture
 def previous(databases):
     return PreviousDatabase(databases)
+
+
+def insert_machine(connection, declaration, **columns):
+    """Grava a máquina sem passar pelo serviço. `columns` muda a linha sem mudar a declaração."""
+    values = {
+        **{key: declaration[key] for key in ("machine_id", "tenant_id", "person_id")},
+        "declaration": Jsonb(declaration),
+        "evidence": Jsonb(EVIDENCE),
+        **columns,
+    }
+    names = ", ".join(values)
+    marks = ", ".join(f"%({name})s" for name in values)
+    connection.execute(f"INSERT INTO team_memory_machines ({names}) VALUES ({marks})", values)
 
 
 def insert(connection, request, /, on_conflict="", **columns):
@@ -762,8 +770,12 @@ def assert_refused(team, reason, call, *args):
 
 
 def stored_requests(team):
+    return received_requests(team.connection)
+
+
+def received_requests(connection):
     query = "SELECT request, request_hash FROM team_memory_requests ORDER BY request_id"
-    return [(r["request"], r["request_hash"]) for r in team.connection.execute(query).fetchall()]
+    return [(r["request"], r["request_hash"]) for r in connection.execute(query).fetchall()]
 
 
 # Teste com banco 4.
@@ -1187,3 +1199,301 @@ def test_request_read_back_has_the_same_signature_and_hash(team):
     assert signature_matches(row["declaration"], MACHINE["public_key"])
     changed = {**row["request"], "created_at": "2026-12-28T00:00:00Z"}
     assert not signature_matches(changed, MACHINE["public_key"])
+
+
+# Testes com banco 1 e 6, pelos comandos: o critério de saída da F3.
+class Commands:
+    """Os comandos numa base, cada um com a conexão de um login. A configuração é só o ambiente."""
+
+    def __init__(self, databases, monkeypatch, name, logins):
+        self._databases, self._monkeypatch = databases, monkeypatch
+        self.name, self.logins = name, logins
+        monkeypatch.delenv("ORKMIND_DATABASE_URL", raising=False)
+        monkeypatch.delenv("ORKMIND_ORGANIZATION_DATABASE_URL", raising=False)
+        monkeypatch.setenv("ORKMIND_TEAM_TENANT", TENANT)
+
+    def run(self, login, *arguments, document=None):
+        """Os campos da resposta, ou só o código quando o comando recusa."""
+        conninfo = self._databases.conninfo(self.name, self.logins[login])
+        self._monkeypatch.setenv("ORKMIND_TEAM_DATABASE_URL", conninfo)
+        raw = None if document is None else json.dumps(document, ensure_ascii=True).encode()
+        result = CliRunner().invoke(cli, ["team-memory", *arguments], input=raw)
+        assert (result.stdout.count("\n"), result.stderr) == (1, "")
+        answer = json.loads(result.stdout)
+        assert answer.pop("schema") == "orkmind.team-memory-operation/v1"
+        if answer.pop("state") == "ok":
+            assert result.exit_code == 0
+            return answer
+        assert result.exit_code == 1 and list(answer) == ["error"]
+        return answer["error"]
+
+    def operate(self, *arguments, document=None):
+        """Um comando de quem opera a instância: só o resultado, ou o código da recusa."""
+        answer = self.run("operator", *arguments, document=document)
+        return answer if isinstance(answer, str) else answer["result"]
+
+    def request(self, login, document):
+        return self.run(login, "request", document=document)
+
+
+def test_exit_criterion_with_the_signed_examples(databases, monkeypatch):
+    """A instância recusa a pessoa ou a máquina não identificada e aceita o envio identificado."""
+    logins = {name: databases.login(name) for name in ("operator", "a", "b")}
+    name = databases.database("exit", logins["operator"])
+    commands = Commands(databases, monkeypatch, name, logins)
+    request, operate = commands.request, commands.operate
+    assert request("a", SUBMIT) == "memory.instance.undeclared"
+    assert operate("declare", "--instance", TEAM) == "criado"
+    operator = databases.connect(name, logins["operator"])
+    TeamMemoryStore(operator).put_catalog(CATALOG)
+
+    def add_member(login, person_id):
+        person = ("--person", person_id)
+        assert operate("add-person", "--login", logins[login], *person) == "criado"
+        assert operate("add-member", *person, "--team", TEAM_ID, "--profile", "builder") == "criado"
+
+    for field in ("person", "machine"):
+        for absent in ({}, {f"{field}_id": None}, {f"{field}_id": ""}):
+            document = {k: v for k, v in SUBMIT.items() if k != f"{field}_id"} | absent
+            assert request("a", document) == f"memory.identity.{field}-missing"
+
+    # Ninguém cadastrado; depois, só outra pessoa, com o login dela.
+    for login in logins:
+        assert request(login, SUBMIT) == "memory.identity.person-unknown"
+    add_member("b", OTHER_PERSON)
+    assert request("a", SUBMIT) == "memory.identity.person-unknown"
+    assert request("b", SUBMIT) == "memory.identity.person-mismatch"
+
+    # A pessoa com vínculo, sem a máquina, que ela mesma não cadastra; e a máquina de outra.
+    add_member("a", PERSON)
+    assert request("a", SUBMIT) == "memory.identity.machine-unknown"
+    forbidden = "memory.access.forbidden"
+    assert commands.run("a", "add-machine", document=REGISTRATION) == forbidden
+    taken = Sender(PERSON)
+    registration = registration_of(signed(taken, person_id=OTHER_PERSON))
+    assert operate("add-machine", document=registration) == "criado"
+    assert request("a", taken.submit()) == "memory.identity.machine-unknown"
+    assert received_requests(operator) == []
+
+    assert operate("add-machine", document=REGISTRATION) == "criado"
+    assert request("b", SUBMIT) == "memory.identity.person-mismatch"
+    assert request("a", CHECK) == {**received(CHECK, "identificado"), "profile": "builder"}
+    assert received_requests(operator) == []
+    accepted = {"request_id": SUBMIT["request_id"], "request_hash": SUBMIT_HASH}
+    assert request("a", SUBMIT) == {"result": "recebido", **accepted}
+    assert request("a", SUBMIT) == {"result": "igual", **accepted}
+    assert received_requests(operator) == [(SUBMIT, SUBMIT_HASH)]
+    assert visible(operator, "team_memory_records", "id") == []
+
+    # Outro pedido, de quem foi desativado ou perdeu a máquina, volta a ser recusado.
+    another = {**SUBMIT, "request_id": OTHER_ID}
+    person = ("--person", PERSON)
+    assert operate("deactivate-person", "--instance", TEAM, *person) == "atualizado"
+    assert request("a", another) == "memory.identity.person-unknown"
+    assert operate("add-person", "--login", logins["a"], *person) == "atualizado"
+    revocation = ("revoke-machine", "--machine", MACHINE["machine_id"])
+    assert commands.run("a", *revocation) == forbidden
+    assert operate(*revocation) == "atualizado"
+    assert request("a", another) == "memory.identity.machine-revoked"
+    assert operate("add-machine", document=REGISTRATION) == "memory.identity.machine-revoked"
+    assert received_requests(operator) == [(SUBMIT, SUBMIT_HASH)]
+
+
+def test_exit_criterion_in_an_instance_of_the_previous_version(legacy, databases, monkeypatch):
+    """`declare` atualiza a 0.6.0, e quem já era membro envia depois do cadastro da máquina."""
+    logins = {**legacy.logins, "operator": legacy.operator}
+    commands = Commands(databases, monkeypatch, legacy.name, logins)
+    request, operate = commands.request, commands.operate
+    member, renamed = legacy.senders["a"], Sender(NEW_ID)
+    sent = member.submit()
+    registration = registration_of(signed(member))
+    before = legacy.rows(F2_TABLES)
+    assert request("a", sent) == "memory.instance.undeclared"
+    assert operate("add-machine", document=registration) == "memory.instance.undeclared"
+    assert operate("declare", "--instance", TEAM) == "atualizado"
+    assert operate("declare", "--instance", TEAM) == "igual"
+    assert legacy.rows(F2_TABLES) == before
+
+    assert request("a", sent) == "memory.identity.machine-unknown"
+    assert operate("add-machine", document=registration) == "criado"
+    assert request("a", sent) == received(sent)
+
+    # Quem tem um id antigo só é identificado depois da troca, com o mesmo login e os vínculos.
+    kept = person_rows(legacy, OLD_ID)
+    registration = registration_of(signed(renamed))
+    assert request("unknown", renamed.check()) == "memory.identity.person-mismatch"
+    assert operate("add-machine", document=registration) == "memory.identity.person-unknown"
+    ids = ("--person", OLD_ID, "--new-person", NEW_ID)
+    assert operate("rename-person", *ids) == "atualizado"
+    assert person_rows(legacy, NEW_ID) == kept
+    assert request("unknown", renamed.check()) == "memory.identity.machine-unknown"
+    assert operate("add-machine", document=registration) == "criado"
+    other = renamed.submit(request_id=OTHER_ID, author={"profile": "maintainer"})
+    assert request("unknown", other) == received(other)
+    assert stored_requests(legacy) == [(r, request_hash(r)) for r in (sent, other)]
+    assert legacy.rows(("team_memory_records",)) == [before[F2_TABLES.index("team_memory_records")]]
+
+
+class PostgresCopy:
+    """O `send` dos testes em memória, repetido com PostgreSQL pelo comando `request`.
+
+    Cada envio usa uma base nova com o que a instância em memória tem naquele momento. A resposta,
+    ou o código da recusa, e o que fica guardado têm de ser iguais.
+    """
+
+    INACTIVE = "github:github.com/9000000000000008"
+    EARLIER = Sender("github:github.com/9000000000000009")
+
+    def __init__(self, databases, monkeypatch):
+        self._databases, self._monkeypatch = databases, monkeypatch
+        self._in_memory = service_cases.send
+        self._logins = {}
+        self.sent = 0
+
+    def login(self, name):
+        if name not in self._logins:
+            self._logins[name] = self._databases.login(name)
+        return self._logins[name]
+
+    def send(self, memory, request, login=None):
+        login = login or login_of(request["person_id"])
+        self.sent += 1
+        commands, operator = self.copy(memory, login)
+        before = received_requests(operator) if self.is_team(memory) else []
+        known = set(memory.requests)
+        try:
+            expected = self._in_memory(memory, request, login)
+        except ValueError as refusal:
+            expected = str(refusal)
+        assert commands.request(login, request) == expected
+        new = [
+            (r["request"], r["request_hash"]) for k, r in memory.requests.items() if k not in known
+        ]
+        if self.is_team(memory):
+            assert received_requests(operator) == sorted(
+                before + new, key=lambda stored: stored[0]["request_id"]
+            )
+        if login not in memory.logins:
+            self.assert_never_registered(memory, commands, request, expected)
+        if isinstance(expected, str):
+            raise ValueError(expected)
+        return expected
+
+    def assert_never_registered(self, memory, commands, request, expected):
+        """Sem cadastro nenhum, o login não lê a declaração, e a regra 9 vem antes da 7 e da 8."""
+        self.login("never-registered")
+        form = "memory.identity.person-missing", "memory.identity.machine-missing"
+        if memory.declaration is not None and expected not in form:
+            expected = "memory.identity.person-unknown"
+        assert commands.request("never-registered", request) == expected
+
+    @staticmethod
+    def is_team(memory):
+        return memory.declaration is not None and memory.declaration.kind == TEAM
+
+    def copy(self, memory, sender_login):
+        """A base nova e a conexão de quem a opera."""
+        self.login(sender_login)
+        operator = self.login("operator")
+        name = self._databases.database(f"copy{self.sent}", operator)
+        connection = self._databases.connect(name, operator)
+        commands = Commands(self._databases, self._monkeypatch, name, self._logins)
+        if memory.declaration is None:
+            return commands, connection
+        tenant_id = memory.declaration.tenant_id
+        if memory.declaration.kind == ORGANIZATION:
+            assert not memory.logins
+            organization = OrganizationOperations(connection, tenant_id)
+            organization.declare()
+            organization.add_reader(self.login(sender_login), self.INACTIVE)
+            organization.deactivate_person(self.INACTIVE)
+            return commands, connection
+
+        operations = TeamOperations(connection, tenant_id)
+        operations.declare()
+        TeamMemoryStore(connection).put_catalog(memory.catalog)
+        people = dict(memory.logins)
+        # Em memória basta o login não existir. No banco, quem não tem pessoa ativa e ainda lê a
+        # declaração é quem foi desativado.
+        people.setdefault(sender_login, self.INACTIVE)
+        for login, person_id in people.items():
+            operations.add_person(self.login(login), person_id)
+        for (person_id, team_id), profile in memory.members.items():
+            operations.add_member(person_id, team_id, profile)
+        for person_id in people.values():
+            if person_id not in memory.active_people:
+                operations.deactivate_person(person_id)
+        for machine in memory.machines.values():
+            insert_machine(connection, machine["declaration"], active=machine["active"])
+        for received_before in memory.requests.values():
+            self.copy_request(connection, memory, received_before["request"])
+        return commands, connection
+
+    def copy_request(self, connection, memory, request):
+        """Um id já recebido. O banco não guarda pedido de máquina sem cadastro: o id fica com outra
+        pessoa, e continua recebido."""
+        if request["machine_id"] not in memory.machines:
+            connection.execute(
+                "INSERT INTO team_memory_people (person_id, login) VALUES (%s, 'earlier')",
+                (self.EARLIER.person_id,),
+            )
+            insert_machine(connection, self.EARLIER.machine)
+            request = self.EARLIER.submit(request_id=request["request_id"])
+        assert insert(connection, request) == 1
+
+
+@pytest.fixture
+def postgres_copy(databases, monkeypatch):
+    copy = PostgresCopy(databases, monkeypatch)
+    monkeypatch.setattr(service_cases, "send", copy.send)
+    yield copy
+    assert copy.sent > 0
+
+
+@pytest.mark.parametrize(
+    "first",
+    range(len(service_cases.RULES) + 1),
+    ids=[*(name for name, _ in service_cases.RULES), "none"],
+)
+def test_exit_criterion_refuses_by_the_same_rule_as_in_memory(postgres_copy, first):
+    service_cases.test_first_failing_rule_decides_the_refusal(first)
+
+
+@pytest.mark.parametrize(
+    "case", service_cases.CORPUS_REQUESTS, ids=[c["name"] for c in service_cases.CORPUS_REQUESTS]
+)
+def test_exit_criterion_answers_the_corpus_as_in_memory(postgres_copy, case):
+    service_cases.test_requests_of_the_corpus(case)
+
+
+# Os mesmos casos do teste em memória, lidos da marca dele.
+[RECORD_CASES] = service_cases.test_record_is_the_one_of_the_request.pytestmark
+
+
+@pytest.mark.parametrize(*RECORD_CASES.args)
+def test_exit_criterion_refuses_the_same_records_as_in_memory(
+    postgres_copy, record, author, reason
+):
+    service_cases.test_record_is_the_one_of_the_request(record, author, reason)
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        service_cases.test_only_identified_person_and_machine_submit,
+        service_cases.test_reader_never_submits,
+        service_cases.test_resubmission_is_stored_once,
+        service_cases.test_identity_check_returns_the_profile_and_stores_nothing,
+    ],
+    ids=lambda scenario: scenario.__name__.removeprefix("test_"),
+)
+def test_exit_criterion_repeats_the_scenarios_in_memory(postgres_copy, scenario):
+    scenario()
+
+
+def test_exit_criterion_needs_a_membership_in_the_team_as_in_memory(postgres_copy):
+    """O perfil desconhecido do teste em memória não existe aqui: a tabela não o aceita."""
+    sender = Sender()
+    memory = service_cases.team_database(sender.machine)
+    for request in (sender.submit(team_id=OTHER_TEAM), sender.check(team_id=OTHER_TEAM)):
+        service_cases.assert_refused("memory.access.forbidden", memory, request)
