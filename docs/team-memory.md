@@ -6,20 +6,21 @@ membros do time. A organização vê um índice com título, contexto, tags, imp
 conteúdo.
 
 Um membro também pode enviar uma memória ao time, de uma máquina cadastrada. O envio fica guardado à
-espera de revisão e ainda não é memória do time. Da mesma máquina, ele lê o catálogo, que diz quais
-times, sistemas, plataformas, componentes e ambientes uma memória pode citar.
+espera de revisão e só vira memória do time quando um Arquiteto ou a Liderança aprova. Esses dois
+perfis também gravam direto as memórias que não são obrigatórias. Da mesma máquina, qualquer membro lê
+o catálogo, que diz quais times, sistemas, plataformas, componentes e ambientes uma memória pode citar.
 
-Este guia mostra como preparar as instâncias, cadastrar máquinas, enviar memórias, ler o catálogo, ler
-pelas tools do MCP, publicar o índice e entender as recusas. Os nomes e as contas dos exemplos são
-fictícios. Se a sua instância foi criada numa versão anterior, comece por
-[Vindo da 0.6.0](#vindo-da-060) ou [Vindo da 0.5.0](#vindo-da-050).
+Este guia mostra como preparar as instâncias, cadastrar máquinas, enviar e revisar memórias, ler o
+catálogo, ler pelas tools do MCP, publicar o índice e entender as recusas. Os nomes e as contas dos
+exemplos são fictícios. Se a sua instância já foi declarada por uma versão anterior, comece por
+[Atualizar uma instância já declarada](#atualizar-uma-instância-já-declarada).
 
 ## Os três tipos de instância
 
 | Instância | O que guarda | Quem lê | Quem grava |
 | --- | --- | --- | --- |
 | Builder | A memória privada, no OrkMind local | O dono da máquina | O dono da máquina |
-| Time | O catálogo e as memórias com conteúdo, de um ou mais times, e os pedidos recebidos | Catálogo e memórias: pessoa com vínculo ativo no time. Pedidos: quem enviou e a operação | Catálogo e memórias: o login de operação. Pedidos: membro com perfil diferente de `reader` |
+| Time | O catálogo e as memórias com conteúdo, de um ou mais times, os pedidos recebidos e as decisões sobre eles | Catálogo e memórias: pessoa com vínculo ativo no time. Pedidos e decisões: quem enviou, Arquiteto e Liderança do time e a operação | Catálogo: o login de operação. Memórias: a operação e, pela revisão, Arquiteto e Liderança do time. Pedidos: membro com perfil diferente de `reader` |
 | Organização | O índice publicado pelos times | Pessoa ativa registrada nessa instância | O login de publicação, só nos times dele |
 
 A instância Builder é a que você já usa, configurada em `ORKMIND_DATABASE_URL`. Nada sai dela para
@@ -38,13 +39,14 @@ comando escolhe pessoa, tenant ou conexão.
 | Login | Instância | O que faz |
 | --- | --- | --- |
 | Operação | Time ou Organização | É o dono das tabelas. Declara a instância e cadastra os outros logins e as máquinas |
-| Membro | Time | Lê o catálogo e as memórias dos times em que tem vínculo ativo e envia pedidos a eles |
+| Membro | Time | Lê o catálogo e as memórias dos times em que tem vínculo ativo e envia pedidos a eles. Com o perfil `architect` ou `leadership`, também revisa |
 | Publicador | Organização | Publica o índice dos times para os quais foi cadastrado |
 | Leitor | Organização | Lê o índice de todos os times |
 
 O PostgreSQL aplica as mesmas regras a cada linha. Um membro que abre a conexão direto, com `psql`,
 não lê mais memórias do que leria pelas tools. Também não grava pedido em nome de outra pessoa, nem de
-máquina que não esteja cadastrada e ativa para ele.
+máquina que não esteja cadastrada e ativa para ele. Decisão, memória aprovada e troca de perfil só são
+aceitas de quem tem o perfil para isso, e um membro não altera nem apaga uma decisão gravada.
 
 Essas regras não limitam o dono das tabelas, um superusuário nem um login com `BYPASSRLS`. Por isso
 o cadastro de membro, publicador e leitor recusa esses logins e os que são membros do papel do
@@ -91,11 +93,13 @@ guarde a senha no `~/.pgpass`, com permissão `0600`.
    com um deles só lê pelas tools: não consegue enviar nem ler o catálogo com `request`.
 
    Os perfis são `reader`, `builder`, `maintainer`, `architect` e `leadership`. Os cinco leem as memórias
-   e o catálogo, e todos menos `reader` enviam memórias para revisão. Nenhum grava direto nas memórias
-   do time.
+   e o catálogo, e todos menos `reader` enviam memórias para revisão. `architect` e `leadership` decidem
+   os pedidos do time e gravam direto as memórias que não são obrigatórias. Só `leadership` troca o perfil
+   de outra pessoa. Dê `architect` ou `leadership` a pelo menos uma pessoa do time: sem isso, nenhum
+   pedido é aprovado.
 
-3. A operação grava o catálogo e as memórias. Ainda não há comando para isso; use o
-   `TeamMemoryStore`, com a mesma conexão:
+3. A operação grava o catálogo e, se quiser, as primeiras memórias. Ainda não há comando para isso; use
+   o `TeamMemoryStore`, com a mesma conexão:
 
    ```python
    import os
@@ -178,7 +182,8 @@ Para encerrar os pedidos de uma máquina perdida ou trocada:
 orkmind team-memory revoke-machine --machine ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9
 ```
 
-A revogação é definitiva e vale para o envio de memórias e para a leitura do catálogo com `request`.
+A revogação é definitiva e vale para todas as operações de `request`. Os pedidos que a máquina já tinha
+enviado continuam guardados, e quem revisa decide sobre eles.
 Para voltar a usar o comando, a máquina cria outra chave e passa por outro cadastro. A leitura pelas
 tools do MCP não depende da máquina: para encerrá-la, use `revoke-member` ou `deactivate-person`.
 
@@ -202,14 +207,16 @@ O campo `operation` do pedido diz o que fazer:
 | `memory.submit` | Guarda o pedido, com uma memória, à espera de revisão | `recebido` ou `igual` |
 | `catalog.read` | Lê o catálogo, sem gravar nada, e devolve o perfil em `profile` e os itens em `catalog` | `lido` |
 
+As outras seis operações estão em [Revisar as memórias do time](#revisar-as-memórias-do-time).
+
 A resposta de um envio aceito:
 
 ```json
 {"schema": "orkmind.team-memory-operation/v1", "state": "ok", "result": "recebido", "request_id": "22222222-2222-4222-8222-222222222222", "request_hash": "fded90c8e5a1b4bc47bb1b11cf43e8398b87b0ea885e5beda8ed4d578aa38d6a"}
 ```
 
-- **Pedido recebido ainda não é memória do time.** Ele não aparece nas tools nem no índice publicado.
-  A revisão virá numa versão futura; até lá, o pedido fica guardado.
+- **Pedido recebido ainda não é memória do time.** Ele não aparece nas tools nem no índice publicado
+  até ser aprovado. O autor acompanha os próprios pedidos com `review.list` e `scope` igual a `own`.
 - **Repetir o envio é seguro.** O mesmo pedido responde `igual` e não é gravado de novo, mesmo que o
   catálogo ou o perfil tenha mudado depois.
 - **Um pedido recusado não fica guardado.** Ele pode ser corrigido, assinado de novo e reenviado com o
@@ -255,6 +262,120 @@ A resposta sai numa linha só. Aqui ela está quebrada para facilitar a leitura:
   campos e a quebra do fim, e não só para os itens. Cada letra acentuada ocupa seis bytes, porque sai
   escrita como `\u00e9`. Acima do limite, a resposta é só a recusa `memory.catalog.too-large`: o
   catálogo nunca vem cortado.
+
+## Revisar as memórias do time
+
+Toda memória enviada com `memory.submit` está num destes estados:
+
+| `status` | O que significa |
+| --- | --- |
+| `pending` | Recebida, sem decisão. Não é memória do time |
+| `approved` | Aprovada. É memória do time: aparece nas tools e entra na próxima publicação do índice |
+| `refused` | Recusada. Não é memória do time |
+
+`approved` e `refused` são finais. Para tentar de novo, o autor envia outra memória. Os pedidos que a
+instância recebeu antes de ter a revisão estão em `pending` e são decididos como os outros.
+
+O que falta para uma memória valer depende da importância e do perfil de quem envia:
+
+| Importância | De `builder` ou `maintainer` | De `architect` ou `leadership` |
+| --- | --- | --- |
+| `low`, `medium` e `important` | Vale depois da aprovação | Vale na hora, com `memory.write` |
+| `mandatory` | Vale depois do merge de um PR e da aprovação com a evidência dele | Igual |
+
+### As seis operações
+
+Elas usam o mesmo comando, o mesmo login e a mesma máquina do envio. O `ork` monta e assina o pedido,
+numa versão que tenha essas operações:
+
+```bash
+orkmind team-memory request < revisao.json
+```
+
+| Operação | O que faz | Quem pode | `result` |
+| --- | --- | --- | --- |
+| `review.list` | Com `scope` igual a `team`, lista os pedidos do time em `pending`. Com `own`, os da própria pessoa, em qualquer estado | `team`: Arquiteto e Liderança. `own`: qualquer perfil | `listado` |
+| `review.read` | Devolve um pedido inteiro, em qualquer estado, e a chave pública da máquina que o assinou | Arquiteto e Liderança. Os outros, só o próprio pedido | `lido` |
+| `review.approve` | Grava a aprovação e põe a memória, sem mudança, entre as do time | Arquiteto e Liderança | `aprovado` ou `igual` |
+| `review.refuse` | Grava a recusa, com um motivo de 1 a 500 caracteres, que o autor lê | Arquiteto e Liderança | `recusado` ou `igual` |
+| `memory.write` | Grava uma memória `low`, `medium` ou `important`, que vale na hora | Arquiteto e Liderança | `gravado` ou `igual` |
+| `profile.change` | Troca o perfil de uma pessoa que já tem vínculo ativo no time | Liderança | `atualizado` ou `igual` |
+
+- **A decisão cita o `request_hash`** que `review.list` devolve, e não o `id` da memória.
+- **A decisão e a memória entram juntas.** Se uma não puder ser gravada, a outra também não é, e o pedido
+  continua em `pending`. De duas decisões ao mesmo tempo, vale a primeira.
+- **Quem tem o perfil pode aprovar a própria memória.**
+- **Uma memória que já vale não é trocada.** Se o `id` já existe na instância, mesmo em outro time, a
+  resposta é `memory.review.record-exists`.
+- **Repetir um pedido é seguro.** As duas leituras não gravam nada. Nas outras quatro, o mesmo pedido
+  responde `igual` e não grava de novo. Repetir uma troca de perfil antiga não desfaz uma mais nova.
+- **O pedido de quem decidiu fica guardado inteiro**, com a assinatura, para conferência.
+
+### A lista e a leitura
+
+`review.list` devolve em `total` quantos pedidos existem nesse `scope` e, em `items`, até 50 deles: em
+`team`, do mais antigo para o mais novo; em `own`, do mais novo para o mais antigo. Decida os primeiros
+para ver os seguintes. A resposta sai numa linha só. Aqui ela está quebrada para facilitar a leitura:
+
+```json
+{
+  "schema": "orkmind.team-memory-operation/v1",
+  "state": "ok",
+  "result": "listado",
+  "total": 1,
+  "items": [
+    {
+      "request_hash": "5b43ba8a98cc51ed11f81947f4fab256c299992fcf0e6b2187d48f28f8cd0348",
+      "received_at": "2026-12-29T12:00:05Z",
+      "status": "pending",
+      "person_id": "github:github.com/9000000000000001",
+      "title": "Migração de esquema antes do serviço",
+      "importance": "mandatory",
+      "context": {"id": "componente-exemplo", "kind": "component"},
+      "layer_tags": [{"layer": "architecture", "context": {"id": "plataforma-exemplo", "kind": "platform"}}],
+      "decision": null
+    }
+  ],
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "request_hash": "6cecce9acf96a4fa78ea8df3f5493fb56e947ecae5e39595d262923bea62973f"
+}
+```
+
+A lista não traz o conteúdo. `review.read` traz o pedido inteiro em `request`, a chave em `public_key` e
+os mesmos `received_at`, `status` e `decision`. Depois de decidido, `decision` diz quem decidiu, quando, o
+motivo da recusa e a evidência do merge.
+
+**Toda leitura de um pedido por Arquiteto e Liderança mostra o conteúdo inteiro**, também das memórias que
+esperam decisão e das recusadas. Quem envia deve contar com isso. Os outros membros não leem o pedido de
+outra pessoa.
+
+### A memória obrigatória
+
+A memória `mandatory` é enviada com `memory.submit`, por qualquer perfil que envia. Depois disso:
+
+1. O `ork` do autor abre um PR no repositório privado da rede, com a conta dele. O PR mostra o título, o
+   contexto, as tags, a importância, o time, o tenant e o hash do pedido, sem o conteúdo. Quem lê esse
+   repositório vê esses campos antes da aprovação, e continua vendo se a memória for recusada.
+2. Uma pessoa faz o merge na forja.
+3. O `ork` de um Arquiteto ou da Liderança lê o merge na forja e assina a aprovação, com a evidência dele
+   em `evidence`: a forja, o PR, o commit, quem fez o merge e o SHA-256 do documento.
+
+Sem a evidência, a resposta é `memory.review.merge-required`. `memory.write` responde o mesmo para toda
+obrigatória. Um PR fechado sem merge não muda nada: a memória continua em `pending` até alguém a recusar.
+
+**A instância não fala com a forja.** Ela confere se a evidência combina com o pedido e a guarda, mas não
+confere se o merge existiu. Um Arquiteto ou alguém da Liderança que assine uma evidência falsa consegue
+aprovar sem merge. A evidência fica guardada na decisão, para conferência: `review.read` a devolve, e
+qualquer pessoa com acesso ao repositório pode compará-la com o PR.
+
+### Trocar o perfil de uma pessoa
+
+`profile.change` troca só o perfil, no time do pedido, e vale no pedido seguinte. Não cria nem encerra
+vínculo: isso continua com a operação, em `add-member` e `revoke-member`. Uma pessoa desativada não conta
+como vínculo ativo, e a resposta é `memory.member.unknown`.
+
+A Liderança pode trocar o próprio perfil. Se o time ficar sem Liderança, a operação dá esse perfil a
+alguém com `add-member`.
 
 ## Preparar a instância da Organização
 
@@ -339,14 +460,14 @@ Organização com `add-reader`. No exemplo, a Ana usa o mesmo nome de login nos 
 
 | Comando | Instância | O que faz |
 | --- | --- | --- |
-| `declare --instance team` ou `organization` | A indicada | Cria as tabelas e declara o tipo e o tenant. Numa instância do Time da 0.6.0, cria só o que falta |
+| `declare --instance team` ou `organization` | A indicada | Cria as tabelas e declara o tipo e o tenant. Numa instância do Time já declarada, cria só o que falta |
 | `add-person --login L --person P` | Time | Liga um login a uma pessoa, ou reativa a pessoa |
 | `rename-person --person P --new-person N` | Time | Troca um id antigo pelo id da conta na forja |
 | `add-member --person P --team T --profile F` | Time | Dá o vínculo com o time, ou troca o perfil |
 | `revoke-member --person P --team T` | Time | Revoga o vínculo com esse time |
 | `add-machine < cadastro.json` | Time | Cadastra a máquina de uma pessoa |
 | `revoke-machine --machine M` | Time | Revoga a máquina em definitivo |
-| `request < pedido.json` | Time | Envia uma memória, lê o catálogo ou confere a identidade, com um pedido assinado e o login da pessoa |
+| `request < pedido.json` | Time | Confere a identidade, envia e revisa memórias, lê o catálogo ou troca um perfil, com um pedido assinado e o login da pessoa |
 | `add-reader --login L --person P` | Organização | Cadastra ou reativa quem lê o índice |
 | `add-publisher --login L --team T` | Organização | Permite que o login publique o time |
 | `revoke-publisher --login L --team T` | Organização | Encerra a publicação do time por esse login |
@@ -380,11 +501,11 @@ também não repetem nenhum trecho do documento recebido.
 | `memory.query.importance-invalid` | `importance` tem um valor que não existe | Usar `low`, `medium`, `important` ou `mandatory` |
 | `memory.access.forbidden` | A pessoa não tem vínculo ou cadastro ativo, ou o login do comando não é o de operação | Pedir o vínculo à operação, ou usar o login certo |
 | `memory.record.not-found` | O membro pediu um `id` que não existe no time dele | Conferir o `id` na lista |
-| `memory.instance.undeclared` | A base não declara o tipo, ou é uma instância do Time da 0.6.0 que ainda não foi atualizada | Rodar `declare` com o login de operação |
+| `memory.instance.undeclared` | A base não declara o tipo, ou é uma instância do Time já declarada por uma versão anterior. Toda instância do Time já declarada precisa de um novo `declare` para receber a revisão | Rodar `declare` com o login de operação |
 | `memory.instance.kind-mismatch` | A conexão aponta para uma instância do outro tipo | Corrigir a variável de conexão |
 | `memory.instance.tenant-mismatch` | O tenant da base, do pedido ou da declaração da máquina não é o de `ORKMIND_TEAM_TENANT` | Corrigir o tenant ou a conexão, ou assinar para o tenant certo |
 | `memory.instance.conflict` | `declare` numa base com outro tipo, outro tenant ou registros de outro tenant | Usar outra base |
-| `memory.instance.unavailable` | A conexão ou o banco falhou | Conferir a conexão, a senha e o log do PostgreSQL |
+| `memory.instance.unavailable` | A conexão ou o banco falhou, ou `declare` encontrou um pedido guardado fora do formato | Conferir a conexão, a senha e o log do PostgreSQL. Se o log citar `team_memory_requests_document`, ver [Atualizar uma instância já declarada](#atualizar-uma-instância-já-declarada) |
 | `memory.login.unrestricted` | O login a cadastrar não é limitado pelas regras por linha | Usar um login comum |
 | `memory.index.invalid` | Uma memória não gera uma entrada válida do índice, ou uma entrada guardada está fora do contrato | Conferir a memória e os itens do catálogo que ela cita, ou pedir à operação da Organização que remova a entrada |
 | `memory.publish.source-forbidden` | O login do Time não vê o time inteiro | Publicar com o login de operação do Time |
@@ -415,18 +536,36 @@ código.
 | `memory.identity.machine-revoked` | A máquina foi revogada | Criar outra chave na máquina e cadastrá-la |
 | `memory.identity.signature-invalid` | A assinatura não confere com o documento e a chave da máquina | Assinar de novo, sem mudar o documento depois |
 | `memory.identity.request-conflict` | O `request_id` já foi recebido com outro conteúdo ou de outra pessoa | Criar um pedido com outro `request_id` |
-| `memory.identity.author-mismatch` | O tenant, o time, a pessoa ou a máquina da memória não são os do pedido | Corrigir a memória e assinar de novo |
+| `memory.identity.author-mismatch` | O tenant, o time, a pessoa ou a máquina da memória não são os do pedido, em `memory.submit` e `memory.write` | Corrigir a memória e assinar de novo |
 | `memory.identity.profile-mismatch` | O perfil do autor não é o do vínculo | Usar o perfil que `identity.check` devolve e assinar de novo |
 
 `request` também pode responder:
 
-- `memory.access.forbidden`, quando a pessoa não tem vínculo ativo no time ou o cadastro mudou durante
-  o pedido. Depois de conferir o vínculo, o mesmo pedido pode ser reenviado.
+- `memory.access.forbidden`, quando a pessoa não tem vínculo ativo no time, o cadastro mudou durante o
+  pedido ou a pessoa foi cadastrada por uma versão anterior depois do último `declare`. Confira o vínculo
+  e, no último caso, repita o `add-person` com a versão nova. O mesmo pedido pode ser reenviado.
 - `memory.catalog.too-large`, só em `catalog.read`, quando a resposta passaria de 1.048.576 bytes. Peça
   à operação que encurte os títulos do catálogo.
-- Um código `memory.record.*`, só em `memory.submit`, quando a memória está fora do contrato
-  `orkmind.team-memory/v1`, cita um item que não está no catálogo da instância ou tem autor com perfil
-  `reader`.
+- Um código `memory.record.*`, em `memory.submit`, `memory.write` e `review.approve`, quando a memória está
+  fora do contrato `orkmind.team-memory/v1`, cita um item que não está no catálogo da instância ou tem
+  autor com perfil `reader`. Em `review.approve`, o catálogo é o do momento da aprovação, e o pedido
+  continua em `pending`: a operação acerta o catálogo, ou alguém recusa a memória.
+
+### Recusas da revisão
+
+Estas recusas são só das seis operações da revisão, que também podem dar as da seção anterior. Um pedido
+recusado não grava nada e não ocupa o `request_id`.
+
+| Código | Quando acontece | O que fazer |
+| --- | --- | --- |
+| `memory.access.profile-forbidden` | O perfil da pessoa não permite a operação | Pedir a quem tem o perfil, ou pedir a troca de perfil à Liderança |
+| `memory.review.request-unknown` | Nenhum pedido de memória deste time que a pessoa possa ler tem esse `request_hash` | Conferir o hash e o time com `review.list` |
+| `memory.review.already-decided` | O pedido já foi aprovado ou recusado | Ler a decisão com `review.read`. Ela é final |
+| `memory.review.request-invalid` | A assinatura ou o hash do pedido guardado não confere, ou a memória é de outro tenant, time, pessoa ou máquina que não os do pedido. Só uma gravação direta no banco cria um pedido assim | Recusar a memória e pedir ao autor que a envie de novo pelo `ork` |
+| `memory.review.record-exists` | Já existe na instância uma memória com esse `id` | Recusar a memória, se ela está em `pending`, e enviar outra com um `id` novo |
+| `memory.review.merge-required` | A memória é obrigatória e a aprovação veio sem evidência, ou ela veio por `memory.write` | Enviar com `memory.submit` e aprovar depois do merge do PR |
+| `memory.review.evidence-mismatch` | A evidência não é da forja de quem assina, o endereço não é o do PR citado, o documento não é o deste pedido, ou a memória não é obrigatória | Ler o merge de novo no `ork` e assinar outra aprovação |
+| `memory.member.unknown` | A pessoa de `profile.change` não tem vínculo ativo neste time | Conferir o id, ou pedir o vínculo à operação com `add-member` |
 
 ## Limites desta versão
 
@@ -435,26 +574,86 @@ código.
 - **Quem administra o banco consegue ler o conteúdo.** Isso vale para o login de operação e para um
   superusuário do PostgreSQL, e inclui os pedidos que esperam revisão. As regras por linha não se
   aplicam a eles.
-- **O pedido recebido ainda não tem revisão.** Não há comando para listar, aprovar ou recusar pedidos.
-- **O banco não confere assinatura.** Quem confere é o comando `request`. Um membro que grava direto no
-  banco pode deixar um pedido com assinatura inválida, mas só em nome próprio e de uma máquina dele.
-  Por isso o pedido é guardado inteiro, para a assinatura ser conferida de novo antes da aprovação.
-- **O autor só é conferido no envio.** Nas memórias gravadas pela operação, o campo `author` é o que ela
+- **A instância não confere o merge na forja.** Ela guarda a evidência que um Arquiteto ou a Liderança
+  assinou, como em [A memória obrigatória](#a-memória-obrigatória).
+- **Ninguém é avisado de que há memória à espera.** Quem revisa precisa consultar `review.list`, que mostra
+  50 pedidos por vez. Também não há lista das decisões já tomadas nem dos membros do time.
+- **Uma memória que já vale não é retirada nem trocada pela revisão.** O `put_record` do
+  `TeamMemoryStore`, usado pela operação, troca a memória de mesmo `id` do mesmo time.
+- **O banco não confere assinatura nem calcula hash.** Quem faz isso é o comando `request`. Um membro que
+  grava direto no banco pode deixar um pedido com assinatura ou hash inválido, mas só em nome próprio e de
+  uma máquina dele. Esse pedido aparece em `review.list` e não pode ser aprovado pelo comando. Se ele
+  repetir o hash de outro pedido, a decisão vale para o verdadeiro, e só a operação tira o falso da lista.
+- **Quem revisa e grava direto no banco pode aprovar sem gravar a memória.** Pelo comando, as duas entram
+  juntas. Se isso acontecer, o pedido fica em `approved` sem memória, e o autor envia outra.
+- **O autor só é conferido nos pedidos.** Nas memórias gravadas pela operação, o campo `author` é o que ela
   gravou.
-- **Não há comando para gravar ou remover memórias do time, nem itens do catálogo.** `catalog.read`
-  só lê. A operação grava os dois com o `TeamMemoryStore`, que não remove nenhum, como em
+- **Não há comando para gravar itens do catálogo, nem para remover memórias ou itens.** `catalog.read` só
+  lê. A operação grava o catálogo com o `TeamMemoryStore`, que não remove nada, como em
   [Preparar a instância do Time](#preparar-a-instância-do-time).
+
+## Atualizar uma instância já declarada
+
+**Toda instância do Time já declarada precisa de um novo `declare` para receber a revisão.** Isso vale para
+a 0.6.0 e para quem usou a branch `main` antes da revisão, com uma instância que já recebe envios e
+responde a `catalog.read`. A instância da Organização não muda.
+
+1. Atualize o pacote na máquina da operação e na de quem vai enviar ou revisar memórias.
+2. Rode `declare` com o login de operação, que precisa ser o dono das tabelas:
+
+   ```bash
+   orkmind team-memory declare --instance team
+   ```
+
+   A resposta é `atualizado`. As memórias, as pessoas, os vínculos, as máquinas e os pedidos ficam como
+   estão, e quem já estava cadastrado usa a revisão sem outro cadastro. Rodar de novo responde `igual`.
+3. Se a instância é da 0.6.0, siga também [Vindo da 0.6.0](#vindo-da-060). Se é da 0.5.0, comece por
+   [Vindo da 0.5.0](#vindo-da-050).
+
+Antes do `declare`, as seis operações da revisão respondem `memory.instance.undeclared`. As que a
+instância já respondia continuam funcionando.
+
+Depois do `declare`, use só a versão nova para cadastrar pessoas. Quem for incluído por uma versão
+anterior continua lendo as memórias, mas recebe `memory.access.forbidden` na revisão. Para corrigir,
+repita o `add-person` com a versão nova, mesmo que a resposta seja `igual`.
+
+Se `declare` responder `memory.instance.unavailable` e o log do PostgreSQL citar
+`team_memory_requests_document`, a instância guarda um pedido fora do formato do contrato. O comando
+`request` nunca grava um assim; ele veio de uma gravação direta no banco. `declare` não mudou nada. O log
+não diz qual é o pedido. Este trecho, com o login de operação, escreve o `request_id` de cada um:
+
+```python
+import os
+
+import psycopg
+from pydantic import ValidationError
+
+from orkmind.core.team_identity import REQUEST_ADAPTER
+from orkmind.core.team_memory import RECORD_ADAPTER
+
+with psycopg.connect(os.environ["ORKMIND_TEAM_DATABASE_URL"]) as connection:
+    query = "SELECT request_id, request FROM team_memory_requests"
+    for request_id, request in connection.execute(query):
+        try:
+            REQUEST_ADAPTER.validate_python(request)
+            RECORD_ADAPTER.validate_python(request["payload"])
+        except ValidationError:
+            print(request_id)
+```
+
+Confira esses pedidos, apague-os da tabela `team_memory_requests` e rode `declare` de novo.
 
 ## Vindo da 0.6.0
 
-A leitura pelas tools do MCP continua funcionando sem mudança. Para receber envios e responder à leitura
-do catálogo, a instância do Time precisa das tabelas de máquinas e de pedidos, e cada pessoa, do id da
-conta na forja e de uma máquina cadastrada. A instância da Organização não muda. Siga esta ordem:
+A leitura pelas tools do MCP continua funcionando sem mudança. Para receber envios, responder à leitura
+do catálogo e ter a revisão, a instância do Time precisa das tabelas de máquinas, de pedidos e de
+decisões, e cada pessoa, do id da conta na forja e de uma máquina cadastrada. A instância da Organização
+não muda. Siga esta ordem:
 
-1. Atualize o pacote na máquina da operação e na de quem vai enviar memórias ou ler o catálogo.
+1. Atualize o pacote na máquina da operação e na de quem vai enviar ou revisar memórias ou ler o catálogo.
 2. Rode `declare` com o login de operação, que precisa ser o dono das tabelas. A resposta é
-   `atualizado`, e as memórias, as pessoas e os vínculos ficam como estão. Antes disso, os comandos
-   novos respondem `memory.instance.undeclared`.
+   `atualizado`, e as memórias, as pessoas e os vínculos ficam como estão. Um `declare` só cria tudo o que
+   falta. Antes disso, os comandos novos respondem `memory.instance.undeclared`.
 
    ```bash
    orkmind team-memory declare --instance team

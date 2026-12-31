@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Toda instância do Time já declarada precisa de um novo `declare` para receber a revisão.** Vale para a
+  0.6.0 e para quem usou a branch `main` antes da revisão. `declare` mantém os dados e os pedidos já
+  recebidos, que ficam à espera de decisão. Até lá, só as seis operações novas respondem
+  `memory.instance.undeclared`. Se um pedido guardado estiver fora do formato do contrato, `declare` falha
+  sem mudar nada. Os passos estão em `docs/team-memory.md`, na seção "Atualizar uma instância já
+  declarada".
 - **A instância do Time da 0.6.0 precisa ser atualizada para receber envios e responder à leitura do
   catálogo.** Atualize o pacote, rode `orkmind team-memory declare --instance team` com o login de
   operação, troque os ids antigos com `rename-person` e cadastre as máquinas com `add-machine`. `declare`
@@ -23,6 +29,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Revisão das memórias do time (RM-121 F5 do orkastery)**: `orkmind team-memory request` responde a seis
+  operações novas. Com `review.list` e `review.read`, Arquiteto e Liderança leem os pedidos do time, e cada
+  pessoa lê os próprios. Com `review.approve` e `review.refuse`, os dois perfis decidem, e a memória aprovada
+  entra no time na mesma transação. Com `memory.write`, eles gravam direto as memórias `low`, `medium` e
+  `important`. Com `profile.change`, a Liderança troca o perfil de uma pessoa do time. Uma decisão é final,
+  e uma memória que já vale não é trocada.
+- **A memória obrigatória depende do merge de um PR.** `review.approve` exige a evidência do merge, que fica
+  guardada com a decisão. A instância confere a evidência contra o pedido, mas não fala com a forja.
+- **Recusas da revisão**: `memory.access.profile-forbidden`, `memory.review.*` e `memory.member.unknown`,
+  descritas em `docs/team-memory.md`. O contrato continua `orkmind.team-identity/v1`.
+- **Regras por linha para a revisão**: o PostgreSQL só aceita decisão, memória aprovada e troca de perfil de
+  quem tem o perfil para isso, também para quem se conecta sem passar pelo comando. Ele também recusa
+  pedido fora do formato do contrato.
 - **Leitura do catálogo do time (RM-121 F4 do orkastery)**: `orkmind team-memory request` responde à
   operação `catalog.read` com o perfil da pessoa e o catálogo inteiro da instância. O pedido exige pessoa
   e máquina cadastradas e vínculo ativo no time, com qualquer perfil, e não grava nada. A resposta tem até
@@ -30,8 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tests/fixtures/team-catalog-v1.json` é o do `ork`, byte a byte.
 - **Envio identificado de memórias ao time (RM-121 F3 do orkastery)**: `orkmind team-memory request`
   recebe um pedido assinado e só o aceita de pessoa e máquina cadastradas, com vínculo ativo no time. O
-  pedido aceito fica guardado à espera de revisão, que virá numa versão futura, e ainda não é memória do
-  time. Repetir o mesmo pedido responde `igual` e não grava de novo.
+  pedido aceito fica guardado à espera de revisão e só vira memória do time depois de aprovado. Repetir o
+  mesmo pedido responde `igual` e não grava de novo.
 - **Cadastro de máquinas**: `add-machine` e `revoke-machine`, só para o login de operação. A revogação é
   definitiva.
 - **`rename-person`**, que troca o id de uma pessoa cadastrada na 0.6.0 pelo id da conta dela na forja,
@@ -41,8 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   o do `ork`, byte a byte. Os contratos `orkmind.team-memory/v1` e `orkmind.team-memory-index-entry/v1`
   não mudam.
 - **Regras por linha para máquinas e pedidos**: o PostgreSQL recusa o pedido de pessoa, máquina ou
-  vínculo que não esteja ativo, também para quem se conecta sem passar pelo comando. Cada pessoa lê só
-  os próprios pedidos. O banco não confere a assinatura, e quem o administra lê todos os pedidos.
+  vínculo que não esteja ativo, também para quem se conecta sem passar pelo comando. Cada pessoa lê os
+  próprios pedidos, e só Arquiteto e Liderança leem os de outra pessoa do time. O banco não confere a
+  assinatura, e quem o administra lê todos os pedidos.
 
 ## [0.6.0] - 2026-12-23
 
