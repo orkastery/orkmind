@@ -2,9 +2,11 @@
 
 O que só o banco prova: a forma dos pedidos guardados, quem lê pedido, decisão e chave por conexão
 direta, quem decide, grava memória e troca perfil por ela, a atualização de uma instância que ainda
-não tem a revisão, e as leituras e gravações que o serviço usa.
+não tem a revisão, e as leituras e gravações que o serviço usa. O critério de saída, no fim deste
+arquivo, repete pelo comando `request` os casos de `tests/unit/test_team_review.py`.
 """
 
+import copy
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
@@ -17,7 +19,8 @@ from orkmind.core.team_identity import REQUEST_ADAPTER, request_hash
 from orkmind.core.team_identity_access import MAX_LISTED, Decision, RegisteredMachine
 from orkmind.core.team_memory import IMPORTANCES, PROFILES, RECORD_ADAPTER
 from orkmind.store.team_identity import PostgresRequestInstance
-from orkmind.store.team_memory_instance import TeamOperations
+from orkmind.store.team_memory import TeamMemoryStore
+from orkmind.store.team_memory_instance import PostgresTeamInstance, TeamOperations
 from tests.integration.team_memory_databases import disposable_databases
 from tests.integration.test_team_identity import (
     F2_TABLES,
@@ -29,11 +32,14 @@ from tests.integration.test_team_identity import (
     IdentityDatabase,
     exists,
     insert,
+    insert_machine,
     refused,
     visible,
     wait_until_blocked,
 )
-from tests.unit.test_team_identity_service import PERSON, TEAM_ID, TENANT, Sender
+from tests.unit import test_team_identity_service as service_cases
+from tests.unit import test_team_review as review_cases
+from tests.unit.test_team_identity_service import PERSON, TEAM_ID, TENANT, Sender, login_of
 
 pytestmark = pytest.mark.integration
 
@@ -1430,3 +1436,252 @@ def test_instance_says_whether_it_has_the_review(earlier):
     assert [instance.has_review() for instance in instances] == [False, False]
     assert earlier.operations.declare() == "atualizado"
     assert [instance.has_review() for instance in instances] == [True, True]
+
+
+# O critério de saída da F5, com os casos em memória repetidos pelo comando `request`.
+def in_memory_state(memory):
+    """Tudo o que a instância em memória guarda, na forma de `BothInstances.stored`."""
+    return copy.deepcopy(
+        {
+            "people": {
+                login: (person_id, person_id in memory.active_people)
+                for login, person_id in memory.logins.items()
+            },
+            "members": memory.members,
+            "machines": {
+                machine_id: (machine["declaration"], machine["active"])
+                for machine_id, machine in memory.machines.items()
+            },
+            "catalog": sorted(memory.catalog, key=lambda item: (item["kind"], item["id"])),
+            "records": memory.records,
+            "requests": {
+                key: (stored["request"], stored["request_hash"], memory.received_at[key])
+                for key, stored in memory.requests.items()
+            },
+            "decisions": {
+                key: (vars(decision), decided_at)
+                for key, (decision, decided_at) in memory.decisions.items()
+            },
+        }
+    )
+
+
+class BothInstances:
+    """O `send` dos testes em memória, repetido no PostgreSQL com o login de cada pessoa.
+
+    A resposta, ou o código da recusa, e tudo o que fica guardado têm de ser iguais nos dois. O que
+    um pedido grava continua na base para o seguinte. Quem a opera só a reescreve quando o próprio
+    teste muda a instância em memória, e acerta a data que o banco deu, para comparar as leituras.
+    """
+
+    def __init__(self, databases, monkeypatch):
+        self._databases = databases
+        self._in_memory = (service_cases.send, review_cases.list_team_records)
+        self._logins = {"operator": databases.login("operator")}
+        self._name = databases.database("both", self._logins["operator"])
+        self._operator = databases.connect(self._name, self._logins["operator"])
+        self._operations = TeamOperations(self._operator, TENANT)
+        assert self._operations.declare() == "criado"
+        self._commands = Commands(databases, monkeypatch, self._name, self._logins)
+        self._readers = {}
+        self.sent = 0
+
+    def send(self, memory, request, login=None):
+        login = login or login_of(request["person_id"])
+        self.write(memory)
+        known = list(memory.requests)
+        try:
+            expected = self._in_memory[0](memory, request, login)
+        except ValueError as refusal:
+            expected = str(refusal)
+        assert self._commands.request(login, request) == expected
+        self.sent += 1
+        if list(memory.requests) != known:
+            self.align_dates(memory, request["request_id"])
+        assert self.stored() == in_memory_state(memory)
+        if isinstance(expected, str):
+            raise ValueError(expected)
+        return expected
+
+    def list_team_records(self, instance, tenant_id, team_id):
+        """O que a ferramenta da F2 mostra à mesma pessoa, pelo login dela."""
+        _, read = self._in_memory
+        login, expected = instance._login, read(instance, tenant_id, team_id)
+        self.write(instance._database)
+        if login not in self._readers:
+            connection = self._databases.connect(self._name, self._logins[login])
+            self._readers[login] = PostgresTeamInstance(connection)
+        assert read(self._readers[login], tenant_id, team_id) == expected
+        return expected
+
+    def align_dates(self, memory, request_id):
+        """O pedido e a decisão dele têm a mesma data, que passa a ser a da memória."""
+        given = self._operator.execute(
+            "SELECT d.decided_at = r.received_at AS same FROM team_memory_requests r"
+            " JOIN team_memory_decisions d ON d.decision_request_id = r.request_id"
+            " WHERE r.request_id = %s",
+            (request_id,),
+        ).fetchall()
+        assert all(row["same"] for row in given)
+        for table, key, date in (
+            ("team_memory_requests", "request_id", "received_at"),
+            ("team_memory_decisions", "decision_request_id", "decided_at"),
+        ):
+            self._operator.execute(
+                f"UPDATE {table} SET {date} = %s WHERE {key} = %s", (memory.now, request_id)
+            )
+
+    def stored(self):
+        """Tudo o que está na base, lido por quem a opera."""
+
+        def rows(query):
+            return self._operator.execute(query).fetchall()
+
+        names = {login: name for name, login in self._logins.items()}
+        utc = "to_char({} AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS date"
+        decision = "request_id, decision_request_id, status, person_id, reason, evidence"
+        return {
+            "people": {
+                names[row["login"]]: (row["person_id"], row["active"])
+                for row in rows("SELECT * FROM team_memory_people")
+            },
+            "members": {
+                (row["person_id"], row["team_id"]): row["profile"]
+                for row in rows("SELECT * FROM team_memory_members WHERE active")
+            },
+            "machines": {
+                row["machine_id"]: (row["declaration"], row["active"])
+                for row in rows("SELECT * FROM team_memory_machines")
+            },
+            "catalog": [
+                row["item"] for row in rows("SELECT * FROM team_memory_catalog ORDER BY kind, id")
+            ],
+            "records": {
+                row["id"]: row["record"] for row in rows("SELECT * FROM team_memory_records")
+            },
+            "requests": {
+                str(row["request_id"]): (row["request"], row["request_hash"], row["date"])
+                for row in rows(f"SELECT *, {utc.format('received_at')} FROM team_memory_requests")
+            },
+            "decisions": {
+                str(row["request_id"]): (
+                    {
+                        **{key: row[key] for key in decision.split(", ")},
+                        "request_id": str(row["request_id"]),
+                        "decision_request_id": str(row["decision_request_id"]),
+                    },
+                    row["date"],
+                )
+                for row in rows(
+                    f"SELECT {decision}, {utc.format('decided_at')} FROM team_memory_decisions"
+                )
+            },
+        }
+
+    def write(self, memory):
+        """Deixa a base igual à instância em memória, se o teste a mudou sem enviar um pedido."""
+        state = in_memory_state(memory)
+        if self.stored() == state:
+            return
+        # Na ordem das chaves estrangeiras.
+        for table in ("decisions", "requests", "records", "catalog", "machines", "members"):
+            self._operator.execute(f"DELETE FROM team_memory_{table}")
+        self._operator.execute("DELETE FROM team_memory_people")
+        TeamMemoryStore(self._operator).put_catalog(state["catalog"])
+        for login, (person_id, _) in state["people"].items():
+            if login not in self._logins:
+                self._logins[login] = self._databases.login(login)
+            self._operations.add_person(self._logins[login], person_id)
+        for (person_id, team_id), profile in state["members"].items():
+            self._operations.add_member(person_id, team_id, profile)
+        for person_id, active in state["people"].values():
+            if not active:
+                self._operations.deactivate_person(person_id)
+        for declaration, active in state["machines"].values():
+            insert_machine(self._operator, declaration, active=active)
+        for record in state["records"].values():
+            insert_record(self._operator, record)
+        for request, stored_hash, date in state["requests"].values():
+            insert(self._operator, request, request_hash=stored_hash, received_at=date)
+        for decision, date in state["decisions"].values():
+            evidence = decision["evidence"] and Jsonb(decision["evidence"])
+            by = decision["decision_request_id"]
+            columns = {**decision, "evidence": evidence, "decided_at": date}
+            insert_decision(self._operator, decision["request_id"], by, **_without_ids(columns))
+        assert self.stored() == state
+
+
+def _without_ids(columns):
+    ids = ("request_id", "decision_request_id")
+    return {key: value for key, value in columns.items() if key not in ids}
+
+
+class Review(review_cases.Review):
+    """A dos testes em memória, com o pedido de quem decide na forma que o banco exige."""
+
+    def decide(self, request, name, **fields):
+        payload = {"request_hash": HASH, "reason": "Repetida."}
+        by = self.store(name, operation="review.refuse", payload=payload)
+        fields["person_id"] = self.senders[name].person_id
+        self.record(Decision(request["request_id"], by["request_id"], **fields))
+        return by
+
+
+@pytest.fixture
+def both(databases, monkeypatch):
+    """Todo envio e toda leitura dos testes em memória passam também pelo PostgreSQL."""
+    instances = BothInstances(databases, monkeypatch)
+    for cases in (service_cases, review_cases):
+        monkeypatch.setattr(cases, "send", instances.send)
+    monkeypatch.setattr(review_cases, "list_team_records", instances.list_team_records)
+    monkeypatch.setattr(review_cases, "Review", Review)
+    yield instances
+    assert instances.sent > 0
+
+
+def scenarios(*cases):
+    return pytest.mark.parametrize(
+        "scenario", cases, ids=lambda case: case.__name__.removeprefix("test_")
+    )
+
+
+@scenarios(
+    review_cases.test_low_medium_and_important_wait_for_the_approval,
+    review_cases.test_mandatory_waits_for_the_merge_evidence,
+    review_cases.test_direct_write_by_architect_and_leadership,
+    review_cases.test_other_profiles_are_refused,
+)
+def test_exit_criterion_through_the_request_command(both, scenario):
+    """As quatro importâncias e os cinco perfis, do envio à leitura por todo membro do time."""
+    scenario(Review())
+
+
+def test_signed_examples_of_the_contract(both):
+    review_cases.test_signed_examples_of_the_contract()
+
+
+def _rules_in_order(review):
+    """As regras 15 a 26, uma instância por caso. `review` não é usada."""
+    review_cases.test_first_failing_rule_decides_the_refusal()
+
+
+@scenarios(
+    _rules_in_order,
+    review_cases.test_list_and_read_show_what_the_person_may_see,
+    review_cases.test_evidence_has_to_match_the_request,
+    review_cases.test_contradictory_stored_request_is_not_approved,
+    review_cases.test_stored_request_is_checked_again,
+    review_cases.test_record_is_checked_again_before_it_enters,
+    review_cases.test_decision_is_final_and_can_be_repeated,
+    review_cases.test_direct_write_is_refused_by_the_record,
+    review_cases.test_direct_write_can_be_repeated,
+    review_cases.test_leadership_changes_the_profile,
+    review_cases.test_only_an_active_member_of_the_team_has_the_profile_changed,
+    review_cases.test_deactivated_person_has_no_active_membership,
+    review_cases.test_change_to_the_same_profile_is_stored,
+    review_cases.test_repeated_request_is_answered_and_not_stored,
+    review_cases.test_refusal_changes_nothing,
+)
+def test_each_refusal_of_the_review(both, scenario):
+    """Cada regra da 15 à 26, sozinha e com todas as seguintes, e os casos de cada motivo."""
+    scenario(Review())
