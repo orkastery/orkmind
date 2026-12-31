@@ -4,29 +4,25 @@
   "por": "Julio Pessoa",
   "projeto": "orkmind",
   "versaoOrk": "0.6.28",
-  "publicadoEm": "2026-12-31T13:15:31.067Z",
+  "publicadoEm": "2026-12-31T13:37:48.069Z",
   "threads": [
     {
       "id": "okm-okmversao070",
       "nome": "okm-versao070",
       "modo": "#Auto",
-      "fase": "CHECK",
+      "fase": "SHIP",
       "status": "aberta",
       "roadmap": null,
       "branch": "ork/okm-okmversao070-full",
-      "atualizadaEm": "2026-12-31T13:15:30.347Z",
-      "entregue": null,
+      "atualizadaEm": "2026-12-31T13:37:47.621Z",
+      "entregue": "898a2d2",
       "esperaVoce": false,
       "pergunta": null,
       "paradaDesde": null,
       "runtime": "codex",
       "modelo": "gpt-5.6-sol",
       "esforco": "xhigh",
-      "sessao": {
-        "viva": true,
-        "desdeEm": null,
-        "motivo": null
-      }
+      "sessao": null
     }
   ]
 }
