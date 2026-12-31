@@ -35,7 +35,8 @@ OPERATION_SCHEMA = "orkmind.team-memory-operation/v1"
 # The whole line of an answer, with its line break, as it is written. `catalog.read` is refused
 # above it, and the largest `review.list` and `review.read` are below it.
 MAX_ANSWER_BYTES = 1_048_576
-# How many requests `review.list` shows. Its total also counts the others.
+# How many requests `review.list` shows, and how many memories `memory.list` does at most. The
+# total of each also counts the others.
 MAX_LISTED = 50
 # The profiles that decide what becomes memory of the team.
 _REVIEWERS = ("architect", "leadership")
@@ -171,6 +172,37 @@ class ReviewInstance(RequestInstance, Protocol):
 
         False, writing nothing, when the active person has none in the team, or when who sends is
         no longer Leadership of it.
+        """
+
+
+@dataclass(frozen=True)
+class ApprovedMemory(MemoryRequest):
+    """A memory in force in the team: its approved request, and the key that checks its signature.
+
+    The record is the `payload` of the request.
+    """
+
+    public_key: str
+
+
+class ListInstance(ReviewInstance, Protocol):
+    """A Team instance that also has the reading of the approved memories of a team."""
+
+    def has_list(self) -> bool:
+        """Whether `declare` already gave the reading to this instance. The same for any login."""
+
+    def list_approved_memories(
+        self, person_id: str, tenant_id: str, team_id: str, importance: list[str]
+    ) -> tuple[int, list[ApprovedMemory]]:
+        """How many memories of the team are in force with these importances, and the first ones.
+
+        A memory is in force when its record is equal to the one of an approved request. When it
+        is of more than one, the first of them in the order below. At most `MAX_LISTED` come,
+        newest approval first. In the same second, the `request_hash` decides, and then the
+        `request_id`.
+
+        Everything is of the same moment. Raises `memory.access.forbidden` when the person has no
+        active membership in the team at that moment, instead of finding nothing.
         """
 
 

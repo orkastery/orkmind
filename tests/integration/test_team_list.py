@@ -1,17 +1,25 @@
 """RM-121 F6a (orkastery): a leitura das memórias aprovadas do time com PostgreSQL.
 
 O que só o banco prova: quem lê, por conexão direta, o pedido de uma memória que vale, a decisão
-dele e a chave de quem o assinou, e o que o `declare` muda numa instância da 0.7.0.
+dele e a chave de quem o assinou, o que o `declare` muda numa instância da 0.7.0 e a consulta que
+dá a `memory.list` a mesma resposta para todo membro, também sem estatísticas das tabelas.
 """
+
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from psycopg.errors import InsufficientPrivilege
 from psycopg.types.json import Jsonb
 
+from orkmind.core.company_brain import digest
 from orkmind.core.team_identity import request_hash
+from orkmind.core.team_identity_access import MAX_LISTED, ApprovedMemory
+from orkmind.core.team_memory import IMPORTANCES
+from orkmind.store.team_identity import PostgresRequestInstance
 from orkmind.store.team_memory_instance import TeamOperations
 from tests.integration.team_memory_databases import disposable_databases
 from tests.integration.test_team_identity import (
+    COLUMNS,
     OTHER_TEAM,
     PERMISSION,
     READER,
@@ -341,3 +349,198 @@ def test_write_rules_do_not_change(earlier, granted):
     for number, name in ((303, "a"), (304, "maintainer")):
         request = earlier.senders[name].submit(request_id=request_id(number))
         assert insert(connections[name], request) == 1
+
+
+# Quem mais lê pedidos por conexão direta, e o Leitor, que só lê os da lista.
+READERS = ("reader", "a", "architect")
+APPROVED_AT = datetime(2026, 12, 30, 14, 0, 20, tzinfo=UTC)
+
+
+def approved_memories(team, name, importance=IMPORTANCES, team_id=TEAM_ID, connection=None):
+    """A lista pela conexão da pessoa."""
+    instance = PostgresRequestInstance(connection or team.connect(name))
+    person_id = team.senders[name].person_id
+    return instance.list_approved_memories(person_id, TENANT, team_id, list(importance))
+
+
+def test_every_login_knows_whether_the_instance_has_the_list(earlier):
+    """A pergunta da regra 7 vem antes de saber quem chama."""
+    names = ("reader", "teamless", "unknown")
+    instances = [PostgresRequestInstance(earlier.connect(name)) for name in names]
+    assert [instance.has_list() for instance in instances] == [False] * 3
+    assert earlier.operations.declare() == "atualizado"
+    assert [instance.has_list() for instance in instances] == [True] * 3
+
+
+def test_query_does_not_depend_on_what_the_person_reads(team):
+    """Arquiteto e autor leem mais pedidos do que o Leitor e recebem a mesma lista."""
+
+    def approve_at(request, seconds):
+        team.connection.execute(
+            "UPDATE team_memory_decisions SET decided_at = %s WHERE request_id = %s",
+            (APPROVED_AT + timedelta(seconds=seconds), request["request_id"]),
+        )
+
+    older = team.decided("a", 1, {"importance": "low"})
+    newer = team.decided("a", 2, {"importance": "important"})
+    # O mesmo registro, aprovado de novo depois das outras. A memória vale uma vez, por este.
+    again = team.decided("a", 3, older["payload"])
+    for seconds, request in enumerate((older, newer, again)):
+        approve_at(request, seconds)
+    for request in (older, newer):
+        team.keep(request)
+    # À espera, recusado, sem a memória, com outro conteúdo, de outro time e de outra empresa.
+    team.send("a", 4, older["payload"])
+    team.decided("a", 5, older["payload"], status="refused")
+    team.decided("a", 6)
+    team.decided("a", 7, {"id": RECORD["id"], "title": "Outro"})
+    team.keep(team.decided("a", 8), team_id=OTHER_TEAM)
+    team.keep(team.decided("a", 9, {"tenant_id": "outra"}, tenant_id="outra"))
+    elsewhere = team.decided("b", 10, {"team_id": OTHER_TEAM}, by="b", team_id=OTHER_TEAM)
+    team.keep(elsewhere)
+
+    def item(request, seconds):
+        [received_at] = team.connection.execute(
+            "SELECT to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at"
+            " FROM team_memory_requests WHERE request_id = %s",
+            (request["request_id"],),
+        ).fetchall()
+        return ApprovedMemory(
+            request_hash=request_hash(request),
+            received_at=received_at["at"],
+            status="approved",
+            request=request,
+            decision={
+                "person_id": ARCHITECT,
+                "decided_at": f"2026-12-30T14:00:{20 + seconds}Z",
+                "reason": None,
+                "evidence": None,
+            },
+            public_key=team.senders["a"].machine["public_key"],
+        )
+
+    for name in READERS:
+        assert approved_memories(team, name) == (2, [item(again, 2), item(newer, 1)]), name
+        assert approved_memories(team, name, ["important"]) == (1, [item(newer, 1)]), name
+        assert approved_memories(team, name, ["mandatory"]) == (0, []), name
+        with pytest.raises(ValueError, match="^memory.access.forbidden$"):
+            approved_memories(team, name, team_id=OTHER_TEAM)
+    total, [found] = approved_memories(team, "b", team_id=OTHER_TEAM)
+    assert (total, found.request) == (1, elsewhere)
+    with pytest.raises(ValueError, match="^memory.access.forbidden$"):
+        approved_memories(team, "teamless")
+
+
+def without_statistics(team):
+    """Sem o autovacuum, as estatísticas das tabelas não chegam no meio do teste."""
+    for table in REVIEW_TABLES:
+        team.connection.execute(f"ALTER TABLE {table} SET (autovacuum_enabled = false)")
+
+
+def store_many(team, requests):
+    """Guarda os pedidos de uma vez, como quem opera a base."""
+    with team.connection.transaction(), team.connection.cursor() as cursor:
+        cursor.executemany(
+            f"INSERT INTO team_memory_requests ({', '.join(COLUMNS)})"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            [
+                (
+                    *(request[column] for column in COLUMNS[:-2]),
+                    Jsonb(request),
+                    request_hash(request),
+                )
+                for request in requests
+            ],
+        )
+
+
+def approve_many(team, requests, approved_at):
+    """Decide cada pedido por ele mesmo, como na gravação direta, e grava a memória dele."""
+    with team.connection.transaction(), team.connection.cursor() as cursor:
+        cursor.executemany(
+            "INSERT INTO team_memory_decisions"
+            " (request_id, decision_request_id, status, person_id, decided_at)"
+            " VALUES (%s, %s, 'approved', %s, %s)",
+            [
+                (key, key, request["person_id"], approved_at[key])
+                for request in requests
+                for key in [request["request_id"]]
+            ],
+        )
+        cursor.executemany(
+            "INSERT INTO team_memory_records"
+            " (tenant_id, id, team_id, importance, record, content_hash)"
+            " VALUES (%s, %s, %s, %s, %s, %s)",
+            [
+                (
+                    *(record[field] for field in ("tenant_id", "id", "team_id", "importance")),
+                    Jsonb(record),
+                    digest(record),
+                )
+                for record in (request["payload"] for request in requests)
+            ],
+        )
+
+
+def assert_answers_in_time(team, total, first):
+    """O banco interrompe a consulta que passa de 5 segundos."""
+    for name in READERS:
+        connection = team.connect(name)
+        connection.execute("SET statement_timeout = '5s'")
+        counted, found = approved_memories(team, name, connection=connection)
+        assert counted == total, name
+        assert [memory.request["request_id"] for memory in found] == first, name
+
+
+def test_list_does_not_depend_on_statistics(team):
+    """5.000 pedidos aprovados num banco que ainda não os contou."""
+    amount = 5_000
+    without_statistics(team)
+    written = [
+        team.senders["leadership"].submit(
+            {"id": f"memoria-{number}"}, request_id=request_id(number), operation="memory.write"
+        )
+        for number in range(amount)
+    ]
+    # Quatro aprovações em cada segundo, em momentos diferentes dele: a ordem entre elas é do hash.
+    approved_at = {
+        request["request_id"]: APPROVED_AT + timedelta(milliseconds=250 * number)
+        for number, request in enumerate(written)
+    }
+    store_many(team, written)
+    approve_many(team, written, approved_at)
+    assert team.connection.execute(
+        "SELECT count(*) AS total FROM pg_stats WHERE tablename = ANY(%s)",
+        (list(REVIEW_TABLES),),
+    ).fetchone() == {"total": 0}
+
+    ordered = sorted(
+        written,
+        key=lambda request: (
+            -int(approved_at[request["request_id"]].timestamp()),
+            request_hash(request),
+        ),
+    )
+    first = [request["request_id"] for request in ordered[:MAX_LISTED]]
+    assert_answers_in_time(team, amount, first)
+
+
+def test_waiting_requests_of_the_machine_do_not_delay_the_list(team):
+    """10.000 pedidos à espera da máquina que assinou as memórias. A regra que mostra a chave passa
+    por eles até achar o aprovado, e passar uma vez para cada memória não caberia no prazo."""
+    waiting = 10_000
+    without_statistics(team)
+    signed = [
+        team.senders["leadership"].submit(
+            {"id": f"memoria-{number}"}, request_id=request_id(number), operation="memory.write"
+        )
+        for number in range(waiting + MAX_LISTED)
+    ]
+    written = signed[waiting:]
+    approved_at = {
+        request["request_id"]: APPROVED_AT - timedelta(seconds=number)
+        for number, request in enumerate(written)
+    }
+    store_many(team, signed)
+    approve_many(team, written, approved_at)
+    assert_answers_in_time(team, MAX_LISTED, [request["request_id"] for request in written])
