@@ -3,26 +3,30 @@
   "maquina": "vps",
   "por": "Julio Pessoa",
   "projeto": "orkmind",
-  "versaoOrk": "0.6.28",
-  "publicadoEm": "2026-12-31T13:37:48.069Z",
+  "versaoOrk": "0.6.29",
+  "publicadoEm": "2026-12-31T18:25:02.770Z",
   "threads": [
     {
-      "id": "okm-okmversao070",
-      "nome": "okm-versao070",
+      "id": "okm-rm121f6aleit",
+      "nome": "rm121f6aleit",
       "modo": "#Auto",
-      "fase": "SHIP",
+      "fase": "GOAL",
       "status": "aberta",
       "roadmap": null,
-      "branch": "ork/okm-okmversao070-full",
-      "atualizadaEm": "2026-12-31T13:37:47.621Z",
-      "entregue": "898a2d2",
+      "branch": "ork/okm-rm121f6aleit-full",
+      "atualizadaEm": "2026-12-31T18:25:01.912Z",
+      "entregue": null,
       "esperaVoce": false,
       "pergunta": null,
       "paradaDesde": null,
-      "runtime": "codex",
-      "modelo": "gpt-5.6-sol",
-      "esforco": "xhigh",
-      "sessao": null
+      "runtime": null,
+      "modelo": null,
+      "esforco": null,
+      "sessao": {
+        "viva": false,
+        "desdeEm": "2026-12-31T18:25:01.960Z",
+        "motivo": "nenhuma sessão despachada na fase GOAL"
+      }
     }
   ]
 }
