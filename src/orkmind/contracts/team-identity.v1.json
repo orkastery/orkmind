@@ -1,5 +1,31 @@
 {
   "$defs": {
+    "Approval": {
+      "additionalProperties": false,
+      "properties": {
+        "request_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Request Hash",
+          "type": "string"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MergeEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "request_hash",
+        "evidence"
+      ],
+      "title": "Approval",
+      "type": "object"
+    },
     "CatalogRead": {
       "additionalProperties": false,
       "properties": {
@@ -72,6 +98,21 @@
         "payload"
       ],
       "title": "CatalogRead",
+      "type": "object"
+    },
+    "CitedRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "request_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Request Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_hash"
+      ],
+      "title": "CitedRequest",
       "type": "object"
     },
     "Evidence": {
@@ -193,6 +234,24 @@
         "payload"
       ],
       "title": "IdentityCheck",
+      "type": "object"
+    },
+    "ListScope": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "enum": [
+            "team",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope"
+      ],
+      "title": "ListScope",
       "type": "object"
     },
     "Machine": {
@@ -325,6 +384,266 @@
       "title": "MemorySubmit",
       "type": "object"
     },
+    "MemoryWrite": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "orkmind.team-identity-request/v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "tenant_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "team_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Team Id",
+          "type": "string"
+        },
+        "person_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^(github|gitlab):[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[1-9][0-9]{0,4})?/[1-9][0-9]{0,15}$",
+          "title": "Person Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "pattern": "^ed25519:[0-9a-f]{64}$",
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "created_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "signature": {
+          "pattern": "^[A-Za-z0-9+/]{85}[AQgw]==$",
+          "title": "Signature",
+          "type": "string"
+        },
+        "operation": {
+          "const": "memory.write",
+          "title": "Operation",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": true,
+          "title": "Payload",
+          "type": "object"
+        }
+      },
+      "required": [
+        "schema",
+        "request_id",
+        "tenant_id",
+        "team_id",
+        "person_id",
+        "machine_id",
+        "created_at",
+        "signature",
+        "operation",
+        "payload"
+      ],
+      "title": "MemoryWrite",
+      "type": "object"
+    },
+    "MergeEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "forge": {
+          "enum": [
+            "github",
+            "gitlab"
+          ],
+          "title": "Forge",
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[1-9][0-9]{0,4})?$",
+          "title": "Host",
+          "type": "string"
+        },
+        "id": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Id",
+          "type": "integer"
+        },
+        "endpoint": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "pattern": "^(repos/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/pulls/[1-9][0-9]{0,15}|projects/[A-Za-z0-9._-]+(%2F[A-Za-z0-9._-]+)+/merge_requests/[1-9][0-9]{0,15})$",
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "commit": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Commit",
+          "type": "string"
+        },
+        "merged_by": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^(github|gitlab):[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[1-9][0-9]{0,4})?/[1-9][0-9]{0,15}$",
+          "title": "Merged By",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "forge",
+        "host",
+        "id",
+        "endpoint",
+        "commit",
+        "merged_by",
+        "sha256"
+      ],
+      "title": "MergeEvidence",
+      "type": "object"
+    },
+    "NewProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "person_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^(github|gitlab):[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[1-9][0-9]{0,4})?/[1-9][0-9]{0,15}$",
+          "title": "Person Id",
+          "type": "string"
+        },
+        "profile": {
+          "enum": [
+            "reader",
+            "builder",
+            "maintainer",
+            "architect",
+            "leadership"
+          ],
+          "title": "Profile",
+          "type": "string"
+        }
+      },
+      "required": [
+        "person_id",
+        "profile"
+      ],
+      "title": "NewProfile",
+      "type": "object"
+    },
+    "ProfileChange": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "orkmind.team-identity-request/v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "tenant_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "team_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Team Id",
+          "type": "string"
+        },
+        "person_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^(github|gitlab):[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[1-9][0-9]{0,4})?/[1-9][0-9]{0,15}$",
+          "title": "Person Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "pattern": "^ed25519:[0-9a-f]{64}$",
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "created_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "signature": {
+          "pattern": "^[A-Za-z0-9+/]{85}[AQgw]==$",
+          "title": "Signature",
+          "type": "string"
+        },
+        "operation": {
+          "const": "profile.change",
+          "title": "Operation",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/NewProfile"
+        }
+      },
+      "required": [
+        "schema",
+        "request_id",
+        "tenant_id",
+        "team_id",
+        "person_id",
+        "machine_id",
+        "created_at",
+        "signature",
+        "operation",
+        "payload"
+      ],
+      "title": "ProfileChange",
+      "type": "object"
+    },
+    "Refusal": {
+      "additionalProperties": false,
+      "properties": {
+        "request_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Request Hash",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_hash",
+        "reason"
+      ],
+      "title": "Refusal",
+      "type": "object"
+    },
     "Registration": {
       "additionalProperties": false,
       "properties": {
@@ -347,6 +666,298 @@
       ],
       "title": "Registration",
       "type": "object"
+    },
+    "ReviewApprove": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "orkmind.team-identity-request/v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "tenant_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "team_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Team Id",
+          "type": "string"
+        },
+        "person_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^(github|gitlab):[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[1-9][0-9]{0,4})?/[1-9][0-9]{0,15}$",
+          "title": "Person Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "pattern": "^ed25519:[0-9a-f]{64}$",
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "created_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "signature": {
+          "pattern": "^[A-Za-z0-9+/]{85}[AQgw]==$",
+          "title": "Signature",
+          "type": "string"
+        },
+        "operation": {
+          "const": "review.approve",
+          "title": "Operation",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Approval"
+        }
+      },
+      "required": [
+        "schema",
+        "request_id",
+        "tenant_id",
+        "team_id",
+        "person_id",
+        "machine_id",
+        "created_at",
+        "signature",
+        "operation",
+        "payload"
+      ],
+      "title": "ReviewApprove",
+      "type": "object"
+    },
+    "ReviewList": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "orkmind.team-identity-request/v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "tenant_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "team_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Team Id",
+          "type": "string"
+        },
+        "person_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^(github|gitlab):[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[1-9][0-9]{0,4})?/[1-9][0-9]{0,15}$",
+          "title": "Person Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "pattern": "^ed25519:[0-9a-f]{64}$",
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "created_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "signature": {
+          "pattern": "^[A-Za-z0-9+/]{85}[AQgw]==$",
+          "title": "Signature",
+          "type": "string"
+        },
+        "operation": {
+          "const": "review.list",
+          "title": "Operation",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/ListScope"
+        }
+      },
+      "required": [
+        "schema",
+        "request_id",
+        "tenant_id",
+        "team_id",
+        "person_id",
+        "machine_id",
+        "created_at",
+        "signature",
+        "operation",
+        "payload"
+      ],
+      "title": "ReviewList",
+      "type": "object"
+    },
+    "ReviewRead": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "orkmind.team-identity-request/v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "tenant_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "team_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Team Id",
+          "type": "string"
+        },
+        "person_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^(github|gitlab):[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[1-9][0-9]{0,4})?/[1-9][0-9]{0,15}$",
+          "title": "Person Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "pattern": "^ed25519:[0-9a-f]{64}$",
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "created_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "signature": {
+          "pattern": "^[A-Za-z0-9+/]{85}[AQgw]==$",
+          "title": "Signature",
+          "type": "string"
+        },
+        "operation": {
+          "const": "review.read",
+          "title": "Operation",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/CitedRequest"
+        }
+      },
+      "required": [
+        "schema",
+        "request_id",
+        "tenant_id",
+        "team_id",
+        "person_id",
+        "machine_id",
+        "created_at",
+        "signature",
+        "operation",
+        "payload"
+      ],
+      "title": "ReviewRead",
+      "type": "object"
+    },
+    "ReviewRefuse": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "orkmind.team-identity-request/v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "tenant_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "team_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$",
+          "title": "Team Id",
+          "type": "string"
+        },
+        "person_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^(github|gitlab):[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[1-9][0-9]{0,4})?/[1-9][0-9]{0,15}$",
+          "title": "Person Id",
+          "type": "string"
+        },
+        "machine_id": {
+          "pattern": "^ed25519:[0-9a-f]{64}$",
+          "title": "Machine Id",
+          "type": "string"
+        },
+        "created_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "signature": {
+          "pattern": "^[A-Za-z0-9+/]{85}[AQgw]==$",
+          "title": "Signature",
+          "type": "string"
+        },
+        "operation": {
+          "const": "review.refuse",
+          "title": "Operation",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Refusal"
+        }
+      },
+      "required": [
+        "schema",
+        "request_id",
+        "tenant_id",
+        "team_id",
+        "person_id",
+        "machine_id",
+        "created_at",
+        "signature",
+        "operation",
+        "payload"
+      ],
+      "title": "ReviewRefuse",
+      "type": "object"
     }
   },
   "$id": "orkmind.team-identity/v1",
@@ -366,7 +977,25 @@
     },
     {
       "$ref": "#/$defs/CatalogRead"
+    },
+    {
+      "$ref": "#/$defs/ReviewList"
+    },
+    {
+      "$ref": "#/$defs/ReviewRead"
+    },
+    {
+      "$ref": "#/$defs/ReviewApprove"
+    },
+    {
+      "$ref": "#/$defs/ReviewRefuse"
+    },
+    {
+      "$ref": "#/$defs/MemoryWrite"
+    },
+    {
+      "$ref": "#/$defs/ProfileChange"
     }
   ],
-  "x-semantic-validation": "team_identity.Machine and PersonId; RM-121 F3"
+  "x-semantic-validation": "team_identity.Machine and PersonId; RM-121 F3. Refusal.reason; RM-121 F5"
 }
