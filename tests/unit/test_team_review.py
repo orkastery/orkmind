@@ -657,13 +657,13 @@ def test_signed_examples_of_the_contract():
     assert list_team_records(reader, TENANT, TEAM_ID)[1] == [EXAMPLE["payload"]]
 
 
-def corpus_database(changes=None):
+def corpus_database(changes=None, corpus=CORPUS):
     """A instância do corpus, com o que um caso muda nela."""
-    base, changes = CORPUS["instance"], changes or {}
+    base, changes = corpus["instance"], changes or {}
     assert set(changes) <= {"requests", "decisions", "memories", "members"}
     database = team_database()
     database.put_catalog(base["catalog"])
-    database.now = CORPUS["now"]
+    database.now = corpus["now"]
     # O vínculo que um caso muda vem depois do que já existe, e vale o último.
     members = base["members"] + changes.get("members", [])
     for member in members:
@@ -725,17 +725,19 @@ def test_corpus_is_the_same_as_in_the_ork():
     }
 
 
-def assert_corpus_case(case):
+def assert_corpus_case(case, corpus=CORPUS):
     """A resposta do corpus, e na instância só a mudança que ele diz."""
-    database, request = corpus_database(), case["request"]
+    database, request = corpus_database(corpus=corpus), case["request"]
+    # Sem `person_id` no pedido, a conexão é a do autor dos exemplos.
+    login = login_of(request.get("person_id", PERSON))
     if case["response"]["state"] == "refused":
         with pytest.raises(ValueError) as caught:
-            send(database, request)
+            send(database, request, login)
         answer = operation_line("refused", error=str(caught.value))
     else:
-        answer = operation_line("ok", **send(database, request))
+        answer = operation_line("ok", **send(database, request, login))
     assert json.loads(answer) == case["response"], case["name"]
-    assert vars(database) == vars(corpus_database(case["changes"])), case["name"]
+    assert vars(database) == vars(corpus_database(case["changes"], corpus)), case["name"]
 
 
 @pytest.mark.parametrize("case", CORPUS["cases"], ids=lambda case: case["name"])

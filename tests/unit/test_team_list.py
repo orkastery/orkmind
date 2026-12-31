@@ -5,41 +5,62 @@ próprio banco aplica fica em `tests/integration/test_team_list.py`.
 """
 
 import copy
+import hashlib
 import itertools
 import json
+from collections import Counter
 from contextlib import nullcontext
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from orkmind.cli import team_memory as commands
 from orkmind.cli.main import cli
 from orkmind.core import team_identity_access
-from orkmind.core.team_identity import OPERATIONS, request_hash
+from orkmind.core.company_brain import digest
+from orkmind.core.team_identity import (
+    OPERATIONS,
+    machine_id_of,
+    mandatory_document,
+    request_hash,
+    signed_text,
+)
 from orkmind.core.team_identity_access import operation_line
 from orkmind.core.team_memory import IMPORTANCES, PROFILES
 from orkmind.core.team_memory_access import ORGANIZATION, TEAM, InstanceDeclaration
 from tests.unit.team_memory_in_memory import InMemoryTeamInstance
 from tests.unit.test_team_identity_service import (
+    MACHINE,
     TEAM_ID,
     TENANT,
+    Sender,
     assert_refused,
     login_of,
     received,
     refused,
     send,
+    team_database,
 )
 from tests.unit.test_team_review import (
     OTHER_TEAM,
     PEOPLE,
     REVIEWERS,
+    SIGNATURE,
     UNKNOWN,
     Review,
+    assert_corpus_case,
     merge_of,
     request_id,
 )
 
 UNDECLARED = "memory.instance.undeclared"
+
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures/team-list-v1.json"
+CORPUS = json.loads(FIXTURE.read_text(encoding="utf-8"))
+# sha256 de core/test/fixtures/team-list-v1.json do orkastery: o corpus é comum.
+ORK_CORPUS_SHA256 = "077b785afb7df77b1156e730ce2270ce124596e3e017c8c06eeb1ed9e7628928"
 
 
 class TeamList(Review):
@@ -523,3 +544,96 @@ def test_review_read_stays_as_it_was(team):
     for name in ("builder", "architect"):
         team.database.add_member(PEOPLE[name], TEAM_ID, "reader")
         assert_reads(name)
+
+
+def example_sender(person_id):
+    """Quem assina os exemplos, com o par público da RFC 8032 que o corpus dá a essa pessoa."""
+    key = next(key for key in CORPUS["keys"] if key["person_id"] == person_id)
+    sender = Sender(person_id)
+    sender._private = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(key["seed"]))
+    assert key["machine_id"] == machine_id_of(key["public_key"])
+    fields = {name: key[name] for name in ("person_id", "machine_id", "public_key")}
+    sender.machine = {**MACHINE, **fields}
+    return sender
+
+
+def test_signed_examples_of_the_contract():
+    """Tudo o que a página do contrato escreve sobre os exemplos dela, do envio à leitura."""
+    example, response = CORPUS["examples"]["memory_list"], CORPUS["examples"]["list_response"]
+    (item,) = response["items"]
+    memory, decision = item["request"], item["decision"]
+    people = (memory["person_id"], decision["person_id"], example["person_id"])
+    author, approver, reader = map(example_sender, people)
+
+    # As assinaturas, o texto assinado e os três hashes da tabela.
+    for sender, request in ((author, memory), (reader, example)):
+        assert sender.sign(request) == request
+    contract, document = signed_text(example).decode().split("\n")
+    assert contract == "orkmind.team-identity/v1"
+    assert json.loads(document) == {k: v for k, v in example.items() if k != "signature"}
+    assert (request_hash(example), request_hash(memory), digest(mandatory_document(memory))) == (
+        "b61bd2e29e784a1e6ddadd3d4d00102ccbcb1a1e00da7ac5a0351b9fb359dacf",
+        "7ab5f63aed872feec39a608166d6b064ed67131b620e0d4c84a5b8fd25664c8e",
+        "5b0679f7d1593816da4785fe8090c40523cdfbb02a23cdef3d752f0428dd42a2",
+    )
+    assert decision["evidence"]["sha256"] == digest(mandatory_document(memory))
+
+    database = team_database(author.machine, approver.machine, reader.machine)
+    database.add_member(approver.person_id, TEAM_ID, "leadership")
+    database.add_member(reader.person_id, TEAM_ID, "reader")
+
+    def answer():
+        return json.loads(operation_line("ok", **send(database, example)))
+
+    # À espera, ela não aparece. Aprovada com o merge do exemplo, a resposta é a da página.
+    database.now = item["received_at"]
+    assert send(database, memory) == received(memory)
+    assert answer() == {**response, "total": 0, "items": []}
+    payload = {"request_hash": request_hash(memory), "evidence": decision["evidence"]}
+    approval = approver.check(operation="review.approve", payload=payload, request_id=request_id(1))
+    database.now = decision["decided_at"]
+    assert send(database, approval) == received(approval, "aprovado")
+    assert answer() == response
+
+    # Outra lista válida, sem assinar de novo.
+    before = copy.deepcopy(vars(database))
+    for size in range(1, 5):
+        for importance in itertools.permutations(IMPORTANCES, size):
+            changed = {**example, "payload": {"importance": list(importance)}}
+            if changed != example:
+                assert_refused(SIGNATURE, database, changed)
+    assert vars(database) == before
+
+
+def test_corpus_is_the_same_as_in_the_ork():
+    """Os bytes do `ork` e o que os casos cobrem: nenhum deixa de rodar sem aviso."""
+    assert hashlib.sha256(FIXTURE.read_bytes()).hexdigest() == ORK_CORPUS_SHA256
+    assert CORPUS["instance"]["tenant_id"] == TENANT
+    cases = CORPUS["cases"]
+    assert len({case["name"] for case in cases}) == len(cases) == 29
+    assert Counter(case["request"]["operation"] for case in cases) == {
+        "memory.list": 28,
+        "memory.search": 1,
+    }
+    # `None` são as respostas aceitas. As regras 7 e 10 dependem da conexão e ficam fora.
+    assert Counter(case["response"].get("error") for case in cases) == {
+        None: 13,
+        "memory.identity.person-missing": 1,
+        "memory.identity.machine-missing": 1,
+        "memory.identity.signature-missing": 1,
+        "memory.identity.operation-unsupported": 1,
+        "memory.identity.request-invalid": 5,
+        "memory.instance.tenant-mismatch": 1,
+        "memory.identity.person-unknown": 1,
+        "memory.identity.machine-unknown": 1,
+        "memory.identity.machine-revoked": 1,
+        SIGNATURE: 1,
+        "memory.access.forbidden": 2,
+    }
+    # A leitura não grava nada.
+    assert all(case["changes"] is None for case in cases)
+
+
+@pytest.mark.parametrize("case", CORPUS["cases"], ids=lambda case: case["name"])
+def test_cases_of_the_corpus(case):
+    assert_corpus_case(case, CORPUS)
