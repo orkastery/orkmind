@@ -6,6 +6,7 @@ Forma dos três documentos, `machine_id`, assinatura Ed25519 e hash do pedido, c
 import base64
 import copy
 import hashlib
+import itertools
 import json
 from pathlib import Path
 from typing import get_args
@@ -27,6 +28,7 @@ from orkmind.core.team_identity import (
     REVIEW_REFUSALS,
     CatalogRead,
     IdentityCheck,
+    MemoryList,
     MemorySubmit,
     MemoryWrite,
     ProfileChange,
@@ -42,7 +44,7 @@ from orkmind.core.team_identity import (
     signature_matches,
     signed_text,
 )
-from orkmind.core.team_memory import PROFILES
+from orkmind.core.team_memory import IMPORTANCES, PROFILES
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests/fixtures/team-identity-v1.json"
@@ -185,7 +187,9 @@ def test_documents_are_closed():
         "Evidence",
         "IdentityCheck",
         "ListScope",
+        "ListedImportances",
         "Machine",
+        "MemoryList",
         "MemorySubmit",
         "MemoryWrite",
         "MergeEvidence",
@@ -590,6 +594,70 @@ def test_review_payloads_are_closed():
                 assert not conforms(REQUEST_ADAPTER, review_request(operation, another)), other
 
 
+def test_memory_list_payload_is_closed():
+    def request(payload):
+        return {**CHECK, "operation": "memory.list", "payload": payload}
+
+    def form_only(document):
+        # D10: a forma já existe, mas a instância ainda não responde à operação.
+        with pytest.raises(ValueError) as refused:
+            read_request(raw_of(document))
+        assert refused.value.args == (UNSUPPORTED,), document["payload"]
+        return conforms(REQUEST_ADAPTER, document), conforms(ADAPTER, document)
+
+    # De 1 a 4 importâncias, em qualquer ordem.
+    accepted = [
+        list(values) for size in range(1, 5) for values in itertools.permutations(IMPORTANCES, size)
+    ]
+    assert len(accepted) == 64
+    for importance in accepted:
+        assert form_only(request({"importance": importance})) == (True, True), importance
+    refused_values = [
+        [],
+        ["mandatory", "mandatory"],
+        ["low", "medium", "low"],
+        [*IMPORTANCES, "low"],
+        [*IMPORTANCES, "critical"],
+        ["critical"],
+        ["Mandatory"],
+        ["mandatory", ""],
+        [None],
+        [1],
+        [["mandatory"]],
+        "mandatory",
+        {"mandatory": True},
+        None,
+    ]
+    refused_payloads = [
+        *[{"importance": value} for value in refused_values],
+        {"importance": ["mandatory"], "extra": None},
+        {"importance": ["mandatory"], "scope": "team"},
+        {},
+        None,
+        [],
+        ["mandatory"],
+        "mandatory",
+    ]
+    for payload in refused_payloads:
+        assert form_only(request(payload)) == (False, False), payload
+    # O pedido também é fechado.
+    document = request({"importance": ["mandatory"]})
+    assert not conforms(REQUEST_ADAPTER, {**document, "extra": None})
+    for field in document:
+        assert not conforms(REQUEST_ADAPTER, without(document, field)), field
+    # Quem valida só pelo schema também sabe os limites e que os valores não se repetem.
+    assert identity_contract_schema()["$defs"]["ListedImportances"]["properties"] == {
+        "importance": {
+            "items": {"enum": list(IMPORTANCES), "type": "string"},
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Importance",
+            "type": "array",
+            "uniqueItems": True,
+        }
+    }
+
+
 def test_review_refusals_are_the_new_ones_of_the_contract():
     # Na ordem das regras 16 a 19 e 23 a 26. As outras já existiam na F1 e na F3.
     assert REVIEW_REFUSALS == (
@@ -617,9 +685,11 @@ def test_form_limits_and_operations_are_the_ones_of_the_contract():
         ReviewRefuse,
         MemoryWrite,
         ProfileChange,
+        MemoryList,
     )
     operations = [m.model_fields["operation"].annotation for m in models]
     in_the_schema = tuple(v for annotation in operations for v in get_args(annotation))
-    assert in_the_schema == ("identity.check", "memory.submit", "catalog.read", *REVIEW_PAYLOADS)
-    # A instância responde a todas.
-    assert OPERATIONS == in_the_schema
+    answered = ("identity.check", "memory.submit", "catalog.read", *REVIEW_PAYLOADS)
+    assert in_the_schema == (*answered, "memory.list")
+    # A instância responde a todas, menos `memory.list`, que por enquanto só tem a forma (D10).
+    assert OPERATIONS == answered

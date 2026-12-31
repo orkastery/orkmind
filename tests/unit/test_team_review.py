@@ -62,6 +62,15 @@ PEOPLE = {
     },
 }
 REVIEWERS = ("architect", "leadership")
+# As seis operações da revisão, na ordem do contrato.
+REVIEW_OPERATIONS = (
+    "review.list",
+    "review.read",
+    "review.approve",
+    "review.refuse",
+    "memory.write",
+    "profile.change",
+)
 UNKNOWN = "memory.review.request-unknown"
 DECIDED = "memory.review.already-decided"
 INVALID = "memory.review.request-invalid"
@@ -1134,7 +1143,7 @@ ALLOWED = {
 
 def test_other_profiles_are_refused(review):
     # As operações da revisão são as do contrato. `review.read` está no fim, com outro motivo.
-    assert {*ALLOWED, "review.read"} == set(OPERATIONS[3:])
+    assert {*ALLOWED, "review.read"} == set(REVIEW_OPERATIONS)
     waiting = review.submit("builder")
 
     def asked(operation, name, **changes):
@@ -1365,9 +1374,9 @@ def test_instance_without_review_keeps_the_other_operations(review, monkeypatch)
         "memory.write": review.write("leadership"),
         "profile.change": review.change("leadership", "builder", "reader"),
     }
-    assert tuple(requests) == OPERATIONS
+    assert tuple(requests) == (*OPERATIONS[:3], *REVIEW_OPERATIONS)
     database.has_review = False
-    for operation in OPERATIONS[3:]:
+    for operation in REVIEW_OPERATIONS:
         review.refuses("memory.instance.undeclared", requests[operation])
 
     # As três da F3 e da F4 respondem, e nem perguntam pela revisão (D8).
