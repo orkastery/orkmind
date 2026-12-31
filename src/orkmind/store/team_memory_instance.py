@@ -30,6 +30,8 @@ _PERSON_ID: TypeAdapter[str] = TypeAdapter(PersonId)
 _CONTROL_TABLES = ("team_memory_instance", "team_memory_people", "team_memory_members")
 _IDENTITY_SCRIPT = "team_memory_identity_v1.sql"
 _IDENTITY_TABLES = ("team_memory_machines", "team_memory_requests")
+_REVIEW_SCRIPT = "team_memory_review_v1.sql"
+_REVIEW_TABLE = "team_memory_decisions"
 _SENT_COLUMNS = (
     "request_id",
     "tenant_id",
@@ -292,16 +294,26 @@ class TeamOperations(InstanceOperations):
         "team_memory_instance_v1.sql",
         "team_memory_team_v1.sql",
         _IDENTITY_SCRIPT,
+        _REVIEW_SCRIPT,
     )
     tenant_tables = ("team_memory_catalog", "team_memory_records")
     tables = (*_CONTROL_TABLES, *tenant_tables)
 
     def _update_declared(self) -> bool:
-        """Add the machines and the requests to an instance declared by 0.6.0.
+        """Add the machines, the requests and the review that the instance does not have yet.
 
-        The people already registered receive what `add_person` gives now.
+        The people already registered receive what `add_person` gives now. A stored request outside
+        the form of the contract makes the review fail, and the transaction undoes everything.
         """
-        if self._has_identity():
+        missing = [
+            script
+            for script, present in (
+                (_IDENTITY_SCRIPT, self._has_identity()),
+                (_REVIEW_SCRIPT, self._has_review()),
+            )
+            if not present
+        ]
+        if not missing:
             return False
         # Whoever creates a table owns it, and the operator has to own them all.
         owner = self._one(
@@ -310,7 +322,8 @@ class TeamOperations(InstanceOperations):
         )
         if owner is None:
             raise ValueError("memory.access.forbidden")
-        self._run_script(_IDENTITY_SCRIPT)
+        for script in missing:
+            self._run_script(script)
         # A login may have been dropped since the person was registered.
         people = self.connection.execute(
             "SELECT p.login FROM team_memory_people p JOIN pg_roles r ON r.rolname::text = p.login"
@@ -320,11 +333,19 @@ class TeamOperations(InstanceOperations):
         return True
 
     def _has_identity(self) -> bool:
-        found = self._one("SELECT 1 WHERE to_regclass('team_memory_requests') IS NOT NULL")
+        return self._has_table("team_memory_requests")
+
+    def _has_review(self) -> bool:
+        return self._has_table(_REVIEW_TABLE)
+
+    def _has_table(self, table: str) -> bool:
+        found = self._one(
+            "SELECT 1 WHERE to_regclass(%(table)s::text) IS NOT NULL", {"table": table}
+        )
         return found is not None
 
     def _grant_identity(self, login: str) -> None:
-        """What a registered person needs to be identified and to send requests.
+        """What a registered person needs to be identified, to send requests and to read decisions.
 
         The policies still refuse a request without an active machine and membership. The date of
         receipt is not among the columns, so the sender does not choose it.
@@ -342,6 +363,8 @@ class TeamOperations(InstanceOperations):
                 sql.Identifier(login)
             )
         )
+        if self._has_review():
+            self._grant_reading(login, (_REVIEW_TABLE,))
 
     def add_person(self, login: str, person_id: str) -> str:
         with self._transaction():

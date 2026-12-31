@@ -37,6 +37,7 @@ DADOS_NO_WHEEL = (
     "orkmind/store/team_memory_identity_v1.sql",
     "orkmind/store/team_memory_instance_v1.sql",
     "orkmind/store/team_memory_organization_v1.sql",
+    "orkmind/store/team_memory_review_v1.sql",
     "orkmind/store/team_memory_team_v1.sql",
     "orkmind/store/team_memory_v1.sql",
 )
