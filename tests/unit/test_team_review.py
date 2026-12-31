@@ -16,6 +16,7 @@ from orkmind.cli import team_memory as commands
 from orkmind.cli.main import cli
 from orkmind.core.company_brain import digest
 from orkmind.core.team_identity import (
+    OPERATIONS,
     REQUEST_ADAPTER,
     machine_id_of,
     mandatory_document,
@@ -65,6 +66,9 @@ INVALID = "memory.review.request-invalid"
 MISMATCH = "memory.review.evidence-mismatch"
 SIGNATURE = "memory.identity.signature-invalid"
 FORBIDDEN = "memory.access.profile-forbidden"
+EXISTS = "memory.review.record-exists"
+CONFLICT = "memory.identity.request-conflict"
+MEMBER_UNKNOWN = "memory.member.unknown"
 
 # O exemplo da página do contrato: a memória obrigatória do autor e o item dela na lista.
 EXAMPLE = {
@@ -227,6 +231,14 @@ class Review:
         return self.senders[name].check(
             operation="review.refuse",
             payload={"request_hash": wanted, "reason": reason},
+            **{"request_id": request_id(next(self._numbers)), **changes},
+        )
+
+    def change(self, name, person, profile, **changes):
+        """Uma troca de perfil, ainda não enviada. `person` é um nome ou um `person_id`."""
+        return self.senders[name].check(
+            operation="profile.change",
+            payload={"person_id": PEOPLE.get(person, person), "profile": profile},
             **{"request_id": request_id(next(self._numbers)), **changes},
         )
 
@@ -490,6 +502,7 @@ def test_missing_review_is_refused_with_the_declaration(review):
         ("review.approve", {"request_hash": "0" * 64, "evidence": None}),
         ("review.refuse", {"request_hash": "0" * 64, "reason": "Repetida."}),
         ("memory.write", {}),
+        ("profile.change", {"person_id": PERSON, "profile": "reader"}),
     ):
         request = review.ask("builder", operation, **payload)
         assert_refused(undeclared, database, request)
@@ -929,6 +942,353 @@ def test_direct_write_that_fails_undoes_everything(review, method, reason, monke
         patch.setattr(InMemoryTeamInstance, method, lambda self, *args: False)
         review.refuses(reason, request)
     review.answers("gravado", request)
+
+
+def test_leadership_changes_the_profile(review):
+    members = review.database.members
+    others = {key: profile for key, profile in members.items() if key != (PERSON, TEAM_ID)}
+    for profile in PROFILES:
+        request = review.change("leadership", "builder", profile)
+        review.answers("atualizado", request)
+        # Só o perfil desta pessoa muda, e o pedido assinado fica guardado inteiro.
+        assert members == {**others, (PERSON, TEAM_ID): profile}
+        stored = review.database.requests[request["request_id"]]
+        assert stored == {"request": request, "request_hash": request_hash(request)}
+        # O pedido seguinte da pessoa já segue o perfil novo.
+        assert send(review.database, review.senders["builder"].check())["profile"] == profile
+    # A troca não é pedido de memória: não espera decisão, e ninguém a lê pela revisão.
+    assert review.listed("leadership", "team") == review.listed("leadership", "own") == []
+    refused(UNKNOWN, review.read, "leadership", request)
+
+    # A Liderança troca o próprio perfil, e o time pode ficar sem ela.
+    own = review.change("leadership", "leadership", "architect")
+    review.answers("atualizado", own)
+    review.refuses(FORBIDDEN, review.change("leadership", "leadership", "leadership"))
+    assert review.listed("leadership", "team") == []
+    review.answers("igual", own)
+    assert members[(PEOPLE["leadership"], TEAM_ID)] == "architect"
+
+
+def test_only_an_active_member_of_the_team_has_the_profile_changed(review):
+    before = dict(review.database.members)
+    for person in ("other architect", "github:github.com/77"):
+        review.refuses(MEMBER_UNKNOWN, review.change("leadership", person, "reader"))
+    # A Liderança de um time não troca perfil em outro.
+    elsewhere = review.change("leadership", "other architect", "reader", team_id=OTHER_TEAM)
+    review.refuses("memory.access.forbidden", elsewhere)
+    review.database.revoke_member(PERSON, TEAM_ID)
+    review.refuses(MEMBER_UNKNOWN, review.change("leadership", "builder", "reader"))
+    # A troca não cria nem encerra vínculo.
+    review.database.add_member(PERSON, TEAM_ID, "builder")
+    assert review.database.members == before
+
+
+def test_deactivated_person_has_no_active_membership(review):
+    """D10: `deactivate-person` não encerra o vínculo, mas ele deixa de contar."""
+    review.database.deactivate_person(PERSON)
+    assert review.database.members[(PERSON, TEAM_ID)] == "builder"
+    for profile in PROFILES:
+        review.refuses(MEMBER_UNKNOWN, review.change("leadership", "builder", profile))
+    assert review.database.members[(PERSON, TEAM_ID)] == "builder"
+    # Ativada de novo, volta com o perfil que tinha, e a troca passa a valer.
+    review.database.add_person(login_of(PERSON), PERSON)
+    assert send(review.database, review.senders["builder"].check())["profile"] == "builder"
+    review.answers("atualizado", review.change("leadership", "builder", "maintainer"))
+
+
+def test_change_to_the_same_profile_is_stored(review):
+    """D11: `igual` significa sempre que nada foi gravado."""
+    before = dict(review.database.members)
+    for name in PROFILES:
+        request = review.change("leadership", name, name)
+        review.answers("atualizado", request)
+        stored = review.database.requests[request["request_id"]]
+        assert stored == {"request": request, "request_hash": request_hash(request)}
+        assert review.database.members == before
+        after = copy.deepcopy(vars(review.database))
+        review.answers("igual", request)
+        assert vars(review.database) == after
+
+
+def test_profile_change_that_fails_undoes_everything(review, monkeypatch):
+    request = review.change("leadership", "builder", "architect")
+    with monkeypatch.context() as patch:
+        patch.setattr(InMemoryTeamInstance, "store_request", lambda self, *args: False)
+        review.refuses("memory.instance.unavailable", request)
+
+    # D10: quem pede deixa de ser Liderança depois da regra 16, e a base não troca nada.
+    profiles = iter(("leadership", "architect", "leadership", None))
+    with monkeypatch.context() as patch:
+        patch.setattr(InMemoryTeamInstance, "change_profile", lambda self, *args: False)
+        patch.setattr(InMemoryTeamInstance, "active_profile", lambda self, *args: next(profiles))
+        for _ in range(2):
+            review.refuses("memory.access.forbidden", request)
+    assert next(profiles, "nenhum") == "nenhum"
+    review.answers("atualizado", request)
+
+
+# Quem pode cada operação, e o que ela responde, como na tabela do contrato.
+ALLOWED = {
+    "review.list": (REVIEWERS, "listado"),
+    "review.approve": (REVIEWERS, "aprovado"),
+    "review.refuse": (REVIEWERS, "recusado"),
+    "memory.write": (REVIEWERS, "gravado"),
+    "profile.change": (("leadership",), "atualizado"),
+}
+
+
+def test_other_profiles_are_refused(review):
+    # As operações da revisão são as do contrato. `review.read` está no fim, com outro motivo.
+    assert {*ALLOWED, "review.read"} == set(OPERATIONS[3:])
+    waiting = review.submit("builder")
+
+    def asked(operation, name, **changes):
+        if operation == "memory.write":
+            return review.write(name, **changes)
+        if operation == "profile.change":
+            return review.change(name, "reader", "builder", **changes)
+        if operation == "review.list":
+            return review.senders[name].check(
+                operation=operation, payload={"scope": "team"}, **changes
+            )
+        decide = review.approval if operation == "review.approve" else review.refusal
+        return decide(name, waiting, **changes)
+
+    for operation, (allowed, result) in ALLOWED.items():
+        for name in PROFILES:
+            request = asked(operation, name)
+            if name not in allowed:
+                review.refuses(FORBIDDEN, request)
+                continue
+            before = copy.deepcopy(vars(review.database))
+            assert send(review.database, request)["result"] == result
+            vars(review.database).update(before)
+        # O perfil é o do time do pedido: o de outro time não serve, nem para a Liderança.
+        for name in REVIEWERS:
+            elsewhere = asked(operation, name, team_id=OTHER_TEAM)
+            review.refuses("memory.access.forbidden", elsewhere)
+
+    # As duas leituras abertas a todos: `own`, e o próprio pedido. O de outra pessoa não existe.
+    for name in PROFILES:
+        assert review.listed(name, "own") == (hashes(waiting) if name == "builder" else [])
+        if name in (*REVIEWERS, "builder"):
+            assert review.read(name, waiting)["request"] == waiting
+        else:
+            refused(UNKNOWN, review.read, name, waiting)
+
+
+# As regras 15 a 26 que se aplicam a cada operação: (número, motivo). A 24 e a 25 não falham
+# juntas, porque uma é a falta da evidência e a outra é a evidência errada.
+APPROVE_RULES = [
+    (15, CONFLICT),
+    (16, FORBIDDEN),
+    (17, UNKNOWN),
+    (18, DECIDED),
+    (19, INVALID),
+    (20, "memory.record.context-not-in-catalog"),
+    (23, EXISTS),
+]
+REVIEW_RULES = {
+    "review.list": [(16, FORBIDDEN)],
+    "review.read": [(17, UNKNOWN)],
+    "review.approve": [*APPROVE_RULES, (24, "memory.review.merge-required")],
+    "review.approve, evidence": [*APPROVE_RULES, (25, MISMATCH)],
+    "review.refuse": [(15, CONFLICT), (16, FORBIDDEN), (17, UNKNOWN), (18, DECIDED)],
+    "memory.write": [
+        (15, CONFLICT),
+        (16, FORBIDDEN),
+        (20, "memory.record.context-not-in-catalog"),
+        (21, "memory.identity.author-mismatch"),
+        (22, "memory.identity.profile-mismatch"),
+        (23, EXISTS),
+        (24, "memory.review.merge-required"),
+    ],
+    "profile.change": [(15, CONFLICT), (16, FORBIDDEN), (26, MEMBER_UNKNOWN)],
+}
+
+
+def failing_request(review, operation, wrong):
+    """Prepara a instância e devolve um pedido em que falham todas as regras de `wrong`."""
+    database = review.database
+    name = "leadership" if operation == "profile.change" else "architect"
+    used = review.store("builder")
+    changes = {"request_id": used["request_id"]} if 15 in wrong else {}
+    if 16 in wrong:
+        database.add_member(PEOPLE[name], TEAM_ID, "maintainer")
+
+    if operation == "review.list":
+        return review.ask(name, operation, scope="team")
+    if operation == "profile.change":
+        person = "other architect" if 26 in wrong else "builder"
+        return review.change(name, person, "reader", **changes)
+
+    payload = {"id": "memoria-da-regra", "importance": "low"}
+    if 24 in wrong or operation == "review.approve, evidence":
+        payload["importance"] = "mandatory"
+    if operation == "memory.write":
+        author = {"profile": database.members[(PEOPLE[name], TEAM_ID)]}
+        if 21 in wrong:
+            author["person_id"] = PEOPLE["leadership"]
+        if 22 in wrong:
+            author["profile"] = "builder"
+        request = review.write(name, payload, author, **changes)
+        record = request["payload"]
+    else:
+        # Regra 17: o pedido existe, com todos os outros defeitos, só que em outro time.
+        team = {"team_id": OTHER_TEAM} if 17 in wrong else {}
+        cited = review.senders["builder"].submit(
+            {**payload, **team}, request_id=request_id(5000), **team
+        )
+        if 19 in wrong:
+            cited["payload"]["content"] = "Mudado sem assinar."
+        connected = database.connect(login_of(PERSON))
+        assert connected.store_request(cited, request_hash(cited))
+        if 18 in wrong:
+            review.decide(cited, "leadership", status="refused", reason="Repetida.")
+        record = cited["payload"]
+        if operation == "review.read":
+            # Quem não revisa: o pedido citado é de outra pessoa.
+            reader = "maintainer" if 17 in wrong else name
+            return review.ask(reader, operation, request_hash=request_hash(cited))
+        if operation == "review.refuse":
+            request = review.refusal(name, cited, **changes)
+        else:
+            evidence = None
+            if operation == "review.approve, evidence":
+                evidence = merge_of(cited, **({"id": 43} if 25 in wrong else {}))
+            request = review.approval(name, cited, evidence, **changes)
+    if 23 in wrong:
+        database.records[record["id"]] = {**record, "title": "A que já valia"}
+    if 20 in wrong:
+        database.catalog = [i for i in database.catalog if i["kind"] != "component"]
+    return request
+
+
+def test_first_failing_rule_decides_the_refusal():
+    """Em cada caso, a regra e todas as seguintes da operação falham ao mesmo tempo."""
+    covered = set()
+    for operation, rules in REVIEW_RULES.items():
+        numbers = [number for number, _ in rules]
+        assert numbers == sorted(numbers)
+        for first, (number, reason) in enumerate(rules):
+            review = Review()
+            request = failing_request(review, operation, set(numbers[first:]))
+            review.refuses(reason, request)
+            covered.add(number)
+            # Sozinha, a regra também recusa: nenhuma das outras depende do defeito dela.
+            review = Review()
+            review.refuses(reason, failing_request(review, operation, {number}))
+        # Sem nenhum defeito, o mesmo pedido é aceito.
+        review = Review()
+        assert send(review.database, failing_request(review, operation, set()))["result"]
+    assert covered == set(range(15, 27))
+
+
+def writes_of(review):
+    """Um pedido aceito de cada operação que grava, com a resposta dela."""
+    return [
+        ("aprovado", review.approval("leadership", review.submit("builder"))),
+        ("recusado", review.refusal("leadership", review.submit("builder"))),
+        ("gravado", review.write("leadership")),
+        ("atualizado", review.change("leadership", "builder", "maintainer")),
+    ]
+
+
+def test_repeated_request_is_answered_and_not_stored(review):
+    writes = writes_of(review)
+    for result, request in writes:
+        review.answers(result, request)
+
+    def again():
+        before = copy.deepcopy(vars(review.database))
+        for _, request in writes:
+            review.answers("igual", request)
+        assert vars(review.database) == before
+
+    again()
+    # Uma troca mais nova não é desfeita pelo reenvio da antiga.
+    review.answers("atualizado", review.change("leadership", "builder", "reader"))
+    again()
+    assert review.database.members[(PERSON, TEAM_ID)] == "reader"
+    # Nem o catálogo nem o perfil de agora recusam o que já foi gravado.
+    review.database.catalog = []
+    again()
+    for profile in PROFILES:
+        review.database.add_member(PEOPLE["leadership"], TEAM_ID, profile)
+        again()
+    # O mesmo `request_id` com outro pedido, e o de outra pessoa, continuam recusados.
+    for _, request in writes:
+        for name in ("leadership", "architect"):
+            other = review.change(name, "builder", "builder", request_id=request["request_id"])
+            review.refuses(CONFLICT, other)
+
+
+def test_refusal_changes_nothing(review):
+    """`refuses` compara tudo o que está guardado. Depois, o mesmo `request_id` é aceito."""
+    waiting = review.submit("builder", importance="mandatory")
+    unwanted = review.submit("builder")
+    accepted = [
+        ("aprovado", review.approval("architect", waiting, merge_of(waiting))),
+        ("recusado", review.refusal("architect", unwanted)),
+        ("gravado", review.write("architect")),
+        ("atualizado", review.change("leadership", "builder", "maintainer")),
+    ]
+    ids = [{"request_id": request["request_id"]} for _, request in accepted]
+    for reason, request in (
+        (FORBIDDEN, review.approval("maintainer", waiting, merge_of(waiting), **ids[0])),
+        ("memory.review.merge-required", review.approval("architect", waiting, **ids[0])),
+        (MISMATCH, review.approval("architect", waiting, merge_of(unwanted), **ids[0])),
+        (FORBIDDEN, review.refusal("builder", unwanted, **ids[1])),
+        (UNKNOWN, review.refusal("architect", "0" * 64, **ids[1])),
+        (FORBIDDEN, review.write("builder", **ids[2])),
+        (
+            "memory.review.merge-required",
+            review.write("architect", {"importance": "mandatory"}, **ids[2]),
+        ),
+        (FORBIDDEN, review.change("architect", "builder", "maintainer", **ids[3])),
+        (MEMBER_UNKNOWN, review.change("leadership", "other architect", "reader", **ids[3])),
+    ):
+        review.refuses(reason, request)
+    assert (review.status(waiting), review.status(unwanted)) == ("pending", "pending")
+    assert review.listed("architect", "team") == hashes(waiting, unwanted)
+    assert review.memories() == {}
+    for result, request in accepted:
+        review.answers(result, request)
+
+
+def test_instance_without_review_keeps_the_other_operations(review, monkeypatch):
+    database = review.database
+    sender = review.senders["builder"]
+    requests = {
+        "identity.check": sender.check(),
+        "memory.submit": sender.submit(request_id=request_id(6000)),
+        "catalog.read": sender.check(operation="catalog.read"),
+        "review.list": review.ask("leadership", "review.list", scope="own"),
+        "review.read": review.ask("leadership", "review.read", request_hash="0" * 64),
+        "review.approve": review.approval("leadership", "0" * 64),
+        "review.refuse": review.refusal("leadership", "0" * 64),
+        "memory.write": review.write("leadership"),
+        "profile.change": review.change("leadership", "builder", "reader"),
+    }
+    assert tuple(requests) == OPERATIONS
+    database.has_review = False
+    for operation in OPERATIONS[3:]:
+        review.refuses("memory.instance.undeclared", requests[operation])
+
+    # As três da F3 e da F4 respondem, e nem perguntam pela revisão (D8).
+    def not_asked(self):
+        raise AssertionError("esta operação não depende da revisão")
+
+    monkeypatch.setattr(InMemoryTeamInstance, "has_review", not_asked)
+    results = [send(database, requests[operation])["result"] for operation in OPERATIONS[:3]]
+    assert results == ["identificado", "recebido", "lido"]
+    review.answers("igual", requests["memory.submit"])
+    monkeypatch.undo()
+
+    # Com `declare` de novo, as seis passam a responder, e o pedido recebido antes é aprovado.
+    database.has_review = True
+    review.answers("atualizado", requests["profile.change"])
+    review.answers("aprovado", review.approval("leadership", requests["memory.submit"]))
 
 
 LIMIT = 1_048_576

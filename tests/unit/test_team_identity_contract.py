@@ -15,7 +15,6 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from pydantic import ValidationError
 
-from orkmind.core import team_identity
 from orkmind.core.company_brain import digest
 from orkmind.core.team_identity import (
     ADAPTER,
@@ -569,9 +568,7 @@ REVIEW_REFUSED = [
 ]
 
 
-def test_review_payloads_are_closed(monkeypatch):
-    # A forma das seis já é a do contrato, mesmo antes de a instância responder a todas.
-    monkeypatch.setattr(team_identity, "OPERATIONS", (*OPERATIONS, *REVIEW_PAYLOADS))
+def test_review_payloads_are_closed():
     for operation, payload in REVIEW_ACCEPTED:
         document = review_request(operation, payload)
         assert read_request(raw_of(document)) == document, (operation, payload)
@@ -591,15 +588,6 @@ def test_review_payloads_are_closed(monkeypatch):
         for other, another in REVIEW_PAYLOADS.items():
             if other != operation and operation != "memory.write":
                 assert not conforms(REQUEST_ADAPTER, review_request(operation, another)), other
-
-
-@pytest.mark.parametrize("operation", [o for o in REVIEW_PAYLOADS if o not in OPERATIONS])
-def test_review_operation_without_an_answer_is_unsupported(operation):
-    """Cada operação entra em `OPERATIONS` com a resposta dela. Antes, o `ork` pede atualização."""
-    for payload in (REVIEW_PAYLOADS[operation], None):
-        with pytest.raises(ValueError) as refused:
-            read_request(raw_of(review_request(operation, payload)))
-        assert refused.value.args == (UNSUPPORTED,)
 
 
 def test_review_refusals_are_the_new_ones_of_the_contract():
@@ -633,5 +621,5 @@ def test_form_limits_and_operations_are_the_ones_of_the_contract():
     operations = [m.model_fields["operation"].annotation for m in models]
     in_the_schema = tuple(v for annotation in operations for v in get_args(annotation))
     assert in_the_schema == ("identity.check", "memory.submit", "catalog.read", *REVIEW_PAYLOADS)
-    # As que a instância já responde, na mesma ordem.
-    assert OPERATIONS == in_the_schema[: len(OPERATIONS)]
+    # A instância responde a todas.
+    assert OPERATIONS == in_the_schema

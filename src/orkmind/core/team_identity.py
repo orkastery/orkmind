@@ -62,8 +62,7 @@ REVIEW_REFUSALS = (
     "memory.member.unknown",
 )
 
-# The operations the instance answers. The schema already has the six of the review, and each one
-# enters here together with its answer; until then it is `memory.identity.operation-unsupported`.
+# The operations the instance answers. Any other is `memory.identity.operation-unsupported`.
 OPERATIONS = (
     "identity.check",
     "memory.submit",
@@ -73,6 +72,7 @@ OPERATIONS = (
     "review.approve",
     "review.refuse",
     "memory.write",
+    "profile.change",
 )
 
 MAX_INPUT_BYTES = 262_144

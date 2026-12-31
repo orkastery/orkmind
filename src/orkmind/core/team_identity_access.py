@@ -5,7 +5,7 @@ comes from the login of the connection and has to be the one of the request. A r
 received waits for a review and is not team memory: catalog and records stay as they were.
 Architects and Leadership of the team read what waits and decide it, and an approved memory enters
 the team together with the decision. They also write directly what is not mandatory. Anyone else
-reads only what they sent.
+reads only what they sent. Leadership also changes the profile of the members of its team.
 
 Machines are registered and revoked only by who operates the instance.
 """
@@ -440,6 +440,31 @@ def _memory_write(
     return {"result": "gravado"}
 
 
+def _profile_change(
+    instance: ReviewInstance, request: dict[str, Any], sent_hash: str, profile: str
+) -> dict[str, Any]:
+    """Rules 15, 16 and 26, then the request and the new profile, in one transaction.
+
+    The profile the person already has is stored like any other: `igual` always means that nothing
+    was written. An older change that is sent again does not undo a later one.
+    """
+    with instance.review_transaction(request["request_id"]):
+        if _already_received(instance, request, sent_hash):
+            return {"result": "igual"}
+        if profile != "leadership":
+            raise ValueError("memory.access.profile-forbidden")
+        # The request first: Leadership may give up its own profile, and then could not store it.
+        if not _store_new(instance, request, sent_hash):
+            return {"result": "igual"}
+        wanted = request["payload"]
+        if not instance.change_profile(request["team_id"], wanted["person_id"], wanted["profile"]):
+            if instance.active_profile(request["person_id"], request["team_id"]) != "leadership":
+                # Who sends lost the profile after rule 16: nothing is known about the member.
+                raise ValueError("memory.access.forbidden")
+            raise ValueError("memory.member.unknown")
+    return {"result": "atualizado"}
+
+
 _Operation = Callable[[ReviewInstance, dict[str, Any], str, str], dict[str, Any]]
 
 # The operations that need the review, which an instance declared by a previous version lacks.
@@ -449,6 +474,7 @@ _REVIEW_OPERATIONS: dict[str, _Operation] = {
     "review.approve": _decide,
     "review.refuse": _decide,
     "memory.write": _memory_write,
+    "profile.change": _profile_change,
 }
 
 # The only place that knows what each operation does. A new operation enters here and in the
