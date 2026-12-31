@@ -3,7 +3,8 @@
 O que só o banco prova: quem lê, por conexão direta, o pedido de uma memória que vale, a decisão
 dele e a chave de quem o assinou, o que o `declare` muda numa instância da 0.7.0 e a consulta que
 dá a `memory.list` a mesma resposta para todo membro, também sem estatísticas das tabelas.
-O critério de saída, no fim deste arquivo, passa pelo comando `request`, com um login por pessoa.
+O critério de saída, a ordem, o vínculo perdido e a atualização, no fim deste arquivo, passam pelo
+comando `request`, com um login por pessoa.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -13,7 +14,7 @@ from psycopg.errors import InsufficientPrivilege
 from psycopg.types.json import Jsonb
 
 from orkmind.core.company_brain import digest
-from orkmind.core.team_identity import request_hash
+from orkmind.core.team_identity import OPERATIONS, request_hash
 from orkmind.core.team_identity_access import MAX_LISTED, ApprovedMemory
 from orkmind.core.team_memory import IMPORTANCES
 from orkmind.core.team_memory_access import TEAM
@@ -23,6 +24,7 @@ from orkmind.store.team_memory_instance import TeamOperations
 from tests.integration.team_memory_databases import disposable_databases
 from tests.integration.test_team_identity import (
     COLUMNS,
+    F2_TABLES,
     OTHER_TEAM,
     PERMISSION,
     READER,
@@ -36,16 +38,21 @@ from tests.integration.test_team_review import (
     ARCHITECT,
     GRANTED,
     REVIEW_TABLES,
+    UNDECLARED,
     BothInstances,
+    DatabaseOfTheF2,
     ReviewDatabase,
     answer,
     approval_by,
+    asked_by,
     assert_nothing_changes_or_disappears,
     insert_decision,
     insert_record,
+    refusal_by,
     refused_by_the_database,
     request_id,
     structure,
+    write_by,
 )
 from tests.unit import test_team_identity_service as service_cases
 from tests.unit import test_team_list as list_cases
@@ -389,21 +396,24 @@ def test_every_login_knows_whether_the_instance_has_the_list(earlier):
     assert [instance.has_list() for instance in instances] == [True] * 3
 
 
+def approve_at(team, request, seconds, microseconds=0):
+    """Muda a data da aprovação, contada de `APPROVED_AT`."""
+    date = APPROVED_AT + timedelta(seconds=seconds, microseconds=microseconds)
+    changed = team.connection.execute(
+        "UPDATE team_memory_decisions SET decided_at = %s WHERE request_id = %s",
+        (date, request["request_id"]),
+    )
+    assert changed.rowcount == 1
+
+
 def test_query_does_not_depend_on_what_the_person_reads(team):
     """Arquiteto e autor leem mais pedidos do que o Leitor e recebem a mesma lista."""
-
-    def approve_at(request, seconds):
-        team.connection.execute(
-            "UPDATE team_memory_decisions SET decided_at = %s WHERE request_id = %s",
-            (APPROVED_AT + timedelta(seconds=seconds), request["request_id"]),
-        )
-
     older = team.decided("a", 1, {"importance": "low"})
     newer = team.decided("a", 2, {"importance": "important"})
     # O mesmo registro, aprovado de novo depois das outras. A memória vale uma vez, por este.
     again = team.decided("a", 3, older["payload"])
     for seconds, request in enumerate((older, newer, again)):
-        approve_at(request, seconds)
+        approve_at(team, request, seconds)
     for request in (older, newer):
         team.keep(request)
     # À espera, recusado, sem a memória, com outro conteúdo, de outro time e de outra empresa.
@@ -829,3 +839,191 @@ def test_reading_changes_no_table(team, commands):
 def test_review_read_stays_as_it_was(both):
     """A regra por linha mostra o pedido da lista a todo membro. `review.read`, não."""
     list_cases.test_review_read_stays_as_it_was(list_cases.TeamList())
+
+
+# Ordem, vínculo perdido durante a leitura e instâncias já declaradas, pelo comando `request`.
+def test_order_limit_and_total(team, commands):
+    """55 memórias aprovadas fora da ordem de chegada, cinco em cada segundo."""
+
+    def assert_lists(total, expected, importance=IMPORTANCES, names=("reader",)):
+        for name in names:
+            found = commands.request(name, list_by(team.senders[name], importance))
+            requests = [item["request"] for item in found["items"]]
+            assert (found["total"], requests) == (total, expected), name
+
+    def approved(number, seconds, microseconds=0, **record):
+        request = team.decided("a", number, {"id": f"memoria-{number}", **record})
+        approve_at(team, request, seconds, microseconds)
+        return request
+
+    important = [approved(number, 0, importance="important") for number in range(55)]
+    ordered = []
+    for second in reversed(range(11)):
+        group = [request for n, request in enumerate(important) if n * 7 % 11 == second]
+        group.sort(key=request_hash)
+        # Dentro do segundo, a fração diz o contrário do hash. Ela não conta, nem arredonda.
+        for request, fraction in zip(group, (0, 1, 499_999, 500_000, 999_999), strict=True):
+            approve_at(team, request, second, fraction)
+        ordered += group
+    newest = approved(55, 11, importance="low")
+    oldest = approved(56, -1, importance="low")
+    for request in (*important, newest, oldest):
+        team.keep(request)
+
+    # As 50 primeiras, e o total de todas, só da importância pedida.
+    assert len(ordered) == 55
+    assert_lists(57, [newest, *ordered[:49]], names=MEMBERS)
+    assert_lists(55, ordered[:50], ["important"], names=MEMBERS)
+    assert_lists(2, [newest, oldest], ["low"])
+    assert_lists(0, [], ["medium", "mandatory"])
+
+    # O mesmo registro aprovado de novo. A aprovação mais antiga não muda nada.
+    approved(57, -10, **ordered[0]["payload"])
+    assert_lists(55, ordered[:50], ["important"])
+    # A mais nova passa a ser a da memória, que entra na lista e tira dela a última.
+    again = approved(58, 20, **ordered[52]["payload"])
+    ordered = [again, *ordered[:52], *ordered[53:]]
+    assert_lists(55, ordered[:50], ["important"])
+    # No mesmo segundo, vale o hash, também contra a fração.
+    pair = [approved(number, 30, **again["payload"]) for number in (59, 60)]
+    first, second = sorted(pair, key=request_hash)
+    approve_at(team, second, 30, 999_999)
+    ordered[0] = first
+    assert_lists(55, ordered[:50], ["important"])
+    assert_lists(57, [first, newest, *ordered[1:49]], names=MEMBERS)
+
+    # Só uma gravação direta na base repete o hash guardado. Entre essas, decide o `request_id`.
+    same_hash = sorted(ordered[1:6], key=lambda request: request["request_id"])
+    team.connection.execute(
+        "UPDATE team_memory_requests SET request_hash = %s WHERE request_id = ANY(%s::uuid[])",
+        ("0" * 64, [request["request_id"] for request in same_hash]),
+    )
+    assert_lists(55, [first, *same_hash, *ordered[6:50]], ["important"])
+
+
+@pytest.mark.parametrize("lost", ["membership", "person"])
+def test_access_lost_during_the_reading_is_a_refusal(team, commands, monkeypatch, lost):
+    """O acesso acaba depois da regra 14 e logo antes da consulta, que já não o encontra."""
+    team.keep(team.decided("a", 1))
+    operations, original = team.operations, PostgresRequestInstance.list_approved_memories
+    profiles = {login: profile for login, team_id, profile in team.memberships()}
+    interrupted = []
+
+    for name in MEMBERS:
+        person_id = team.senders[name].person_id
+
+        def lose_access(self, *args, person_id=person_id):
+            if lost == "membership":
+                assert operations.revoke_member(person_id, TEAM_ID) == "atualizado"
+            else:
+                assert operations.deactivate_person(person_id) == "atualizado"
+            interrupted.append(person_id)
+            return original(self, *args)
+
+        assert listed_ids(team, commands, name) == [request_id(1)]
+        # Também na importância sem memória, em que a lista seria vazia de todo modo.
+        for importance in (IMPORTANCES, ["low"]):
+            request = list_by(team.senders[name], importance)
+            before = len(interrupted)
+            with monkeypatch.context() as patch:
+                patch.setattr(PostgresRequestInstance, "list_approved_memories", lose_access)
+                assert commands.request(name, request) == FORBIDDEN, name
+            assert interrupted[before:] == [person_id]
+            # O pedido seguinte já é recusado pela regra do cadastro.
+            unknown = "memory.identity.person-unknown"
+            assert commands.request(name, request) == (
+                FORBIDDEN if lost == "membership" else unknown
+            )
+            operations.add_person(team.logins[name], person_id)
+            operations.add_member(person_id, TEAM_ID, profiles[name])
+            assert listed_ids(team, commands, name) == [request_id(1)]
+
+
+@pytest.mark.parametrize("version", [DatabaseOfTheF2, DatabaseWithoutList], ids=["0.6.0", "0.7.0"])
+def test_declared_instances_receive_the_list(databases, monkeypatch, version):
+    earlier = version(databases)
+    has_review = version is DatabaseWithoutList
+    commands = Commands(
+        databases, monkeypatch, earlier.name, {**earlier.logins, "operator": earlier.operator}
+    )
+    senders = earlier.senders
+    a, architect, leadership = senders["a"], senders["architect"], senders["leadership"]
+
+    def assert_undeclared():
+        """A mesma recusa para todos, também para quem a instância não conhece."""
+        for name in earlier.logins:
+            request = list_by(senders.get(name, a))
+            assert commands.request(name, request) == UNDECLARED, name
+
+    def submit(number):
+        request = a.submit({"id": f"memoria-{number}"}, request_id=request_id(number))
+        assert commands.request("a", request) == received(request)
+        return request
+
+    def assert_result(name, request, result):
+        assert commands.request(name, request)["result"] == result, request["operation"]
+
+    assert_undeclared()
+    in_force = {}
+    if has_review:
+        # As outras nove operações respondem antes do `declare`.
+        approved, unwanted, waiting = map(submit, (1, 2, 3))
+        written = write_by(architect, 14, "architect")
+        change = leadership.check(
+            request_id=request_id(15),
+            operation="profile.change",
+            payload={"person_id": READER, "profile": "reader"},
+        )
+        others = [
+            ("a", a.check(), "identificado"),
+            ("a", a.submit({"id": "memoria-4"}, request_id=request_id(4)), "recebido"),
+            ("a", a.check(operation="catalog.read"), "lido"),
+            ("architect", asked_by(architect, "review.list", scope="team"), "listado"),
+            ("architect", approval_by(architect, 11, approved), "aprovado"),
+            ("architect", refusal_by(architect, 12, unwanted), "recusado"),
+            ("architect", written, "gravado"),
+            ("leadership", change, "atualizado"),
+        ]
+        for name, request, result in others:
+            assert_result(name, request, result)
+        for request in (approved, written):
+            reading = asked_by(architect, "review.read", request_hash=request_hash(request))
+            answered = commands.request("architect", reading)
+            assert answered["result"] == "lido"
+            in_force[request["request_id"]] = answered
+        operations = {request["operation"] for _, request, _ in others} | {"review.read"}
+        assert operations == {*OPERATIONS} - {"memory.list"}
+        assert_undeclared()
+
+    tables = REVIEW_TABLES if has_review else F2_TABLES
+    before = earlier.rows(tables)
+    assert commands.operate("declare", "--instance", TEAM) == "atualizado"
+    assert commands.operate("declare", "--instance", TEAM) == "igual"
+    assert earlier.rows(tables) == before
+
+    if not has_review:
+        # A 0.6.0 não tinha máquinas. A pessoa e o vínculo continuam valendo.
+        for name in MEMBERS:
+            refusal = commands.request(name, list_by(senders[name]))
+            assert refusal == "memory.identity.machine-unknown", name
+        for sender in senders.values():
+            registration = registration_of(signed(sender))
+            assert commands.operate("add-machine", document=registration) == "criado"
+        waiting = submit(3)
+
+    # Todo membro recebe o que já valia, sem cadastro novo, com os campos de `review.read`. A
+    # memória gravada por quem opera a base, sem pedido, continua fora.
+    for name in MEMBERS:
+        assert listed_ids(earlier, commands, name) == sorted(in_force), name
+        for item in commands.request(name, list_by(senders[name]))["items"]:
+            answered = in_force[item["request"]["request_id"]]
+            assert item == {field: answered[field] for field in item}, name
+    assert commands.request("teamless", list_by(senders["teamless"])) == FORBIDDEN
+    assert commands.request("unknown", list_by(a)) == "memory.identity.person-unknown"
+
+    # O que esperava antes do `declare`, ou chegou depois dele, entra quando é aprovado.
+    approval = approval_by(architect, 13, waiting)
+    assert commands.request("architect", approval) == received(approval, "aprovado")
+    for name in MEMBERS:
+        expected = sorted([*in_force, waiting["request_id"]])
+        assert listed_ids(earlier, commands, name) == expected, name
