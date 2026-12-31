@@ -64,6 +64,7 @@ DECIDED = "memory.review.already-decided"
 INVALID = "memory.review.request-invalid"
 MISMATCH = "memory.review.evidence-mismatch"
 SIGNATURE = "memory.identity.signature-invalid"
+FORBIDDEN = "memory.access.profile-forbidden"
 
 # O exemplo da página do contrato: a memória obrigatória do autor e o item dela na lista.
 EXAMPLE = {
@@ -202,6 +203,16 @@ class Review:
         )
         assert send(self.database, request) == received(request)
         return request
+
+    def write(self, name, record=None, author=None, **changes):
+        """Uma gravação direta, ainda não enviada, com um `id` de memória só dela."""
+        number = next(self._numbers)
+        profile = self.database.members[(PEOPLE[name], TEAM_ID)]
+        return self.senders[name].submit(
+            {"id": f"direta-{number}", **(record or {})},
+            {"profile": profile, **(author or {})},
+            **{"operation": "memory.write", "request_id": request_id(number), **changes},
+        )
 
     def approval(self, name, request, evidence=None, **changes):
         wanted = request if isinstance(request, str) else request_hash(request)
@@ -478,6 +489,7 @@ def test_missing_review_is_refused_with_the_declaration(review):
         ("review.read", {"request_hash": "0" * 64}),
         ("review.approve", {"request_hash": "0" * 64, "evidence": None}),
         ("review.refuse", {"request_hash": "0" * 64, "reason": "Repetida."}),
+        ("memory.write", {}),
     ):
         request = review.ask("builder", operation, **payload)
         assert_refused(undeclared, database, request)
@@ -794,6 +806,129 @@ def test_write_that_loses_the_race_undoes_everything(review, method, reason, mon
         review.refuses(reason, approval)
     # O `request_id` continua livre.
     review.answers("aprovado", approval)
+
+
+def test_direct_write_by_architect_and_leadership(review):
+    expected = {}
+    written = {name: [] for name in REVIEWERS}
+    for minute, importance in enumerate(("low", "medium", "important")):
+        for name in REVIEWERS:
+            review.database.now = f"2026-12-29T12:{minute:02}:05Z"
+            request = review.write(name, {"importance": importance})
+            assert review.memories() == expected
+            review.answers("gravado", request)
+            # Vale na hora, sem mudança, e todo membro do time a lê.
+            expected[request["payload"]["id"]] = request["payload"]
+            assert all(review.memories(member) == expected for member in PROFILES)
+
+            # Fica guardada como pedido já aprovado pelo autor, na data em que chegou.
+            written[name].insert(0, request)
+            assert review.listed(name, "own") == hashes(*written[name])
+            question = review.ask(name, "review.list", scope="own")
+            item = send(review.database, question)["items"][0]
+            for answer in (item, review.read(name, request)):
+                assert (answer["received_at"], answer["status"]) == (
+                    review.database.now,
+                    "approved",
+                )
+                assert answer["decision"] == {
+                    "person_id": PEOPLE[name],
+                    "decided_at": answer["received_at"],
+                    "reason": None,
+                    "evidence": None,
+                }
+            assert review.read(name, request)["request"] == request
+            # Não espera ninguém, e a decisão é final.
+            assert review.listed(name, "team") == []
+            for decide in (review.approval, review.refusal):
+                review.refuses(DECIDED, decide("leadership", request))
+    assert len(expected) == 3 * 2
+
+    for name in PROFILES:
+        # A obrigatória depende do merge, também quando quem grava poderia aprová-la.
+        reason = "memory.review.merge-required" if name in REVIEWERS else FORBIDDEN
+        review.refuses(reason, review.write(name, {"importance": "mandatory"}))
+        if name not in REVIEWERS:
+            for importance in ("low", "medium", "important"):
+                review.refuses(FORBIDDEN, review.write(name, {"importance": importance}))
+    assert review.memories() == expected
+
+
+def test_direct_write_is_refused_by_the_record(review):
+    """Regras 20 a 24. As recusadas são obrigatórias, então a última regra sempre falha também."""
+    author_mismatch = "memory.identity.author-mismatch"
+    maintainer = review.senders["maintainer"]
+    # O `id` ocupado, inclusive por uma memória de outro time, que quem grava não lê.
+    for team_id in (TEAM_ID, OTHER_TEAM):
+        taken = {
+            **review.write("architect")["payload"],
+            "id": f"ocupada-{team_id}",
+            "team_id": team_id,
+        }
+        review.database.put_record(taken)
+        for record, author, reason in (
+            ({"title": " "}, {"profile": "leadership"}, "memory.record.invalid"),
+            ({"tenant_id": "outra-empresa"}, {}, "memory.record.tenant-mismatch"),
+            ({"team_id": "time-ausente"}, {}, "memory.record.team-not-in-catalog"),
+            ({}, {"profile": "reader"}, "memory.record.author-cannot-write"),
+            ({"team_id": OTHER_TEAM}, {"profile": "leadership"}, author_mismatch),
+            (
+                {},
+                {"person_id": maintainer.person_id, "profile": "leadership"},
+                author_mismatch,
+            ),
+            (
+                {},
+                {"machine_id": maintainer.machine["machine_id"], "profile": "leadership"},
+                author_mismatch,
+            ),
+            ({}, {"profile": "leadership"}, "memory.identity.profile-mismatch"),
+            ({}, {}, "memory.review.record-exists"),
+        ):
+            record = {"id": taken["id"], "importance": "mandatory", **record}
+            review.refuses(reason, review.write("architect", record, author))
+        assert review.database.records[taken["id"]] == taken
+
+    # Um pedido à espera não ocupa o `id`. Quem o aprovar depois encontra a memória gravada.
+    waiting = review.submit("builder")
+    review.answers("gravado", review.write("architect", {"id": waiting["payload"]["id"]}))
+    review.refuses("memory.review.record-exists", review.approval("architect", waiting))
+    # Recusada, a gravação não ocupa o `request_id`.
+    refused_write = review.write("architect", {"importance": "mandatory"})
+    review.refuses("memory.review.merge-required", refused_write)
+    review.answers("gravado", review.write("architect", request_id=refused_write["request_id"]))
+
+
+def test_direct_write_can_be_repeated(review):
+    request = review.write("architect")
+    review.answers("gravado", request)
+    after = copy.deepcopy(vars(review.database))
+    review.answers("igual", request)
+    assert vars(review.database) == after
+    # Nem o perfil nem o catálogo de agora recusam o que já foi gravado.
+    review.database.add_member(PEOPLE["architect"], TEAM_ID, "reader")
+    review.database.catalog = []
+    review.answers("igual", request)
+    # O mesmo `request_id` com outro pedido, e o de outra pessoa, antes do perfil.
+    for name in ("architect", "leadership"):
+        other = review.write(name, request_id=request["request_id"])
+        review.refuses("memory.identity.request-conflict", other)
+
+
+@pytest.mark.parametrize(
+    ("method", "reason"),
+    [
+        ("store_request", "memory.instance.unavailable"),
+        ("store_decision", "memory.instance.unavailable"),
+        ("store_record", "memory.review.record-exists"),
+    ],
+)
+def test_direct_write_that_fails_undoes_everything(review, method, reason, monkeypatch):
+    request = review.write("leadership")
+    with monkeypatch.context() as patch:
+        patch.setattr(InMemoryTeamInstance, method, lambda self, *args: False)
+        review.refuses(reason, request)
+    review.answers("gravado", request)
 
 
 LIMIT = 1_048_576

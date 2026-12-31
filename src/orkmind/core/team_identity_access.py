@@ -4,7 +4,8 @@ The same rules serve the PostgreSQL instance and the in-memory one used by the t
 comes from the login of the connection and has to be the one of the request. A request that is
 received waits for a review and is not team memory: catalog and records stay as they were.
 Architects and Leadership of the team read what waits and decide it, and an approved memory enters
-the team together with the decision. Anyone else reads only what they sent.
+the team together with the decision. They also write directly what is not mandatory. Anyone else
+reads only what they sent.
 
 Machines are registered and revoked only by who operates the instance.
 """
@@ -207,6 +208,21 @@ def _names_the_sender(record: dict[str, Any], request: dict[str, Any]) -> bool:
     )
 
 
+def _sent_record(
+    instance: RequestInstance, request: dict[str, Any], profile: str
+) -> dict[str, Any]:
+    """The record in the payload: valid with the current catalog, and of who sends it.
+
+    Rules 16 to 18 of `memory.submit`, and 20 to 22 of `memory.write`.
+    """
+    record = validate_record(request["payload"], instance.list_catalog(request["tenant_id"]))
+    if not _names_the_sender(record, request):
+        raise ValueError("memory.identity.author-mismatch")
+    if record["author"]["profile"] != profile:
+        raise ValueError("memory.identity.profile-mismatch")
+    return record
+
+
 def _with_request(
     answer: dict[str, Any], request: dict[str, Any], sent_hash: str
 ) -> dict[str, Any]:
@@ -227,11 +243,7 @@ def _memory_submit(
     # Before the record: a later change of catalog or profile does not refuse what was received.
     if _already_received(instance, request, sent_hash):
         return {"result": "igual"}
-    record = validate_record(request["payload"], instance.list_catalog(request["tenant_id"]))
-    if not _names_the_sender(record, request):
-        raise ValueError("memory.identity.author-mismatch")
-    if record["author"]["profile"] != profile:
-        raise ValueError("memory.identity.profile-mismatch")
+    _sent_record(instance, request, profile)
     return {"result": "recebido" if _store_new(instance, request, sent_hash) else "igual"}
 
 
@@ -393,6 +405,41 @@ def _decide(
     return {"result": "aprovado" if approves else "recusado"}
 
 
+def _memory_write(
+    instance: ReviewInstance, request: dict[str, Any], sent_hash: str, profile: str
+) -> dict[str, Any]:
+    """Rules 15, 16 and 20 to 24, then the request, approved by its own author, and the memory.
+
+    All in one transaction, as in `_decide`.
+    """
+    with instance.review_transaction(request["request_id"]):
+        if _already_received(instance, request, sent_hash):
+            return {"result": "igual"}
+        if profile not in _REVIEWERS:
+            raise ValueError("memory.access.profile-forbidden")
+        record = _sent_record(instance, request, profile)
+        if instance.record_exists(record["id"]):
+            raise ValueError("memory.review.record-exists")
+        if record["importance"] == "mandatory":
+            # It depends on a merge, and this operation has nowhere to bring its evidence.
+            raise ValueError("memory.review.merge-required")
+        if not _store_new(instance, request, sent_hash):
+            return {"result": "igual"}
+        decision = Decision(
+            request_id=request["request_id"],
+            decision_request_id=request["request_id"],
+            status="approved",
+            person_id=request["person_id"],
+        )
+        if not instance.store_decision(decision):
+            # Nobody decides a request before it is stored: never say that this one is valid.
+            raise ValueError("memory.instance.unavailable")
+        # Another memory with the id may have arrived after rule 23.
+        if not instance.store_record(record):
+            raise ValueError("memory.review.record-exists")
+    return {"result": "gravado"}
+
+
 _Operation = Callable[[ReviewInstance, dict[str, Any], str, str], dict[str, Any]]
 
 # The operations that need the review, which an instance declared by a previous version lacks.
@@ -401,6 +448,7 @@ _REVIEW_OPERATIONS: dict[str, _Operation] = {
     "review.read": _review_read,
     "review.approve": _decide,
     "review.refuse": _decide,
+    "memory.write": _memory_write,
 }
 
 # The only place that knows what each operation does. A new operation enters here and in the

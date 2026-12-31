@@ -72,6 +72,7 @@ OPERATIONS = (
     "review.read",
     "review.approve",
     "review.refuse",
+    "memory.write",
 )
 
 MAX_INPUT_BYTES = 262_144
