@@ -1,0 +1,243 @@
+{
+  "schema": "ork.ci-bundle/v1",
+  "thread": "okm-okmversao070",
+  "branch": "ork/okm-okmversao070-full",
+  "base": "main",
+  "claims": [
+    {
+      "id": "C1",
+      "thread": "okm-okmversao070",
+      "fase": "GOAL",
+      "arquivo": "pyproject.toml",
+      "alegacao": "O pyproject.toml declara a versão 0.7.0.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'import tomllib; assert tomllib.load(open(\"pyproject.toml\", \"rb\"))[\"project\"][\"version\"] == \"0.7.0\"'"
+      ],
+      "criadoEm": "2026-12-31T11:50:51.075Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C2",
+      "thread": "okm-okmversao070",
+      "fase": "GOAL",
+      "arquivo": "src/orkmind/__init__.py",
+      "alegacao": "O pacote declara __version__ 0.7.0, na forma exata que o workflow publicar.yml procura.",
+      "negativa": false,
+      "verificar": [
+        "grep -qx '__version__ = \"0.7.0\"' src/orkmind/__init__.py"
+      ],
+      "criadoEm": "2026-12-31T11:50:51.546Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C3",
+      "thread": "okm-okmversao070",
+      "fase": "GOAL",
+      "arquivo": "CHANGELOG.md",
+      "alegacao": "O CHANGELOG tem a seção Unreleased vazia, seguida da 0.7.0 com a data 2026-12-31 e da 0.6.0.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'import re; t = open(\"CHANGELOG.md\", encoding=\"utf-8\").read(); assert \"\\n## [Unreleased]\\n\\n## [0.7.0] - 2026-12-31\\n\\n\" in t; assert re.findall(r\"^## \\[([^\\]]+)\\]\", t, re.M)[:3] == [\"Unreleased\", \"0.7.0\", \"0.6.0\"]'"
+      ],
+      "criadoEm": "2026-12-31T11:50:51.989Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C4",
+      "thread": "okm-okmversao070",
+      "fase": "GOAL",
+      "arquivo": "CHANGELOG.md",
+      "alegacao": "A seção 0.7.0 abre com um parágrafo de até 700 caracteres que cita o declare da instância do Time, o PostgreSQL 14 e o guia docs/team-memory.md.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'a = open(\"CHANGELOG.md\", encoding=\"utf-8\").read().split(\"\\n## [0.7.0] - 2026-12-31\\n\")[1].split(\"\\n### \")[0].strip(); assert 0 < len(a) <= 700 and \"\\n\\n\" not in a and not a.startswith((\"#\", \"-\")); assert all(x in a for x in (\"orkmind team-memory declare --instance team\", \"PostgreSQL 14\", \"docs/team-memory.md\")); assert not any(chr(c) in a for c in (8211, 8212))'"
+      ],
+      "criadoEm": "2026-12-31T11:50:52.446Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C5",
+      "thread": "okm-okmversao070",
+      "fase": "GOAL",
+      "arquivo": "CHANGELOG.md",
+      "alegacao": "Depois da abertura, a seção 0.7.0 traz o texto que estava em Unreleased na base, sem perda nem acréscimo.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'import hashlib; s = open(\"CHANGELOG.md\", encoding=\"utf-8\").read().split(\"\\n## [0.7.0] - 2026-12-31\\n\")[1].split(\"\\n## [0.6.0] - 2026-12-23\\n\")[0]; s = s[s.index(\"### Changed\\n\"):]; assert hashlib.sha256(s.strip().encode()).hexdigest() == \"c16dba769f451516b77f9313c0fc424f8f05930116c4cfdc0fb89e9015b1bd96\"'"
+      ],
+      "criadoEm": "2026-12-31T11:50:52.889Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C6",
+      "thread": "okm-okmversao070",
+      "fase": "GOAL",
+      "arquivo": "CHANGELOG.md",
+      "alegacao": "O histórico do CHANGELOG da 0.6.0 para baixo continua igual.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'import hashlib; s = open(\"CHANGELOG.md\", encoding=\"utf-8\").read().split(\"\\n## [0.6.0] - 2026-12-23\\n\")[1]; assert hashlib.sha256(s.encode()).hexdigest() == \"d23a695870bea5a09a719f1dc7b0b6910bc1068f1caae94075d7d811b962bb20\"'"
+      ],
+      "criadoEm": "2026-12-31T11:50:53.368Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C7",
+      "thread": "okm-okmversao070",
+      "fase": "GOAL",
+      "arquivo": "README.md",
+      "alegacao": "A linha de status dos READMEs em inglês e em português declara a versão 0.7.0.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'import re; assert [re.findall(r\"^- \\*\\*Status:\\*\\* ([^,]+),\", open(f, encoding=\"utf-8\").read(), re.M) for f in (\"README.md\", \"README.pt-BR.md\")] == [[\"0.7.0\"], [\"0.7.0\"]]'"
+      ],
+      "criadoEm": "2026-12-31T11:50:53.841Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C8",
+      "thread": "okm-okmversao070",
+      "fase": "GOAL",
+      "arquivo": "integrations/openclaw/memory-orkmind/package.json",
+      "alegacao": "Os plugins mantêm a versão própria: OpenClaw em 0.2.0 e Hermes em 1.1.0.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'import json; assert json.load(open(\"integrations/openclaw/memory-orkmind/package.json\"))[\"version\"] == \"0.2.0\"' && grep -qx 'version: \"1.1.0\"' integrations/hermes/orkmind/plugin.yaml"
+      ],
+      "criadoEm": "2026-12-31T11:50:54.331Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    }
+  ],
+  "deferredClaims": [],
+  "commands": [
+    {
+      "name": "build",
+      "command": "uv venv -q --allow-existing .venv && uv pip install -q --python .venv -e '.[dev,memory-provider,documents,qdrant,encryption]'"
+    },
+    {
+      "name": "test",
+      "command": ".venv/bin/python -m pytest -m 'not integration' -q"
+    },
+    {
+      "name": "security_scan",
+      "command": "ORK_SECURITY_SCAN_REQUIRED=1 ork security-scan"
+    }
+  ],
+  "derivacao": {
+    "contrato": "ork.ci-bundle-derivacao/v1",
+    "thread": "okm-okmversao070",
+    "head": "b6e2823d45b35d0fc2d3ccb101285dbfa08241a1",
+    "verifyRun": "4cf3007e-f95c-414a-8939-24ec4417b8b7",
+    "claimsSha256": "845a7acb99d804b244c368c307fddbd103c74def4493d4041e5e96b9773101a3"
+  },
+  "recibo": {
+    "contrato": "ork.recibo-prova/v1",
+    "head": "b6e2823d45b35d0fc2d3ccb101285dbfa08241a1",
+    "sha256": "a9a22646b67e28efb459f9981c96c9fd389861f0cb34ec2753761acdd2bd88a1"
+  }
+}
