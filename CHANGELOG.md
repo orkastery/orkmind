@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-31
+
+Esta versão traz o envio de memórias ao time, a leitura do catálogo e a revisão por Arquiteto e Liderança, pelo
+comando `orkmind team-memory request`. Para usar tudo isso numa instância do Time já declarada, atualize o pacote
+e rode `orkmind team-memory declare --instance team` com o login de operação. A instância do Time passa a exigir o
+PostgreSQL 14 ou mais novo. Os dados guardados ficam como estão. Quem vem da 0.6.0 também troca os ids antigos
+das pessoas e cadastra as máquinas. Os passos estão em `docs/team-memory.md`. A leitura pelas tools do MCP e a
+instância da Organização não mudam.
+
 ### Changed
 
 - **Toda instância do Time já declarada precisa de um novo `declare` para receber a revisão.** Vale para a
