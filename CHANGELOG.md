@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Toda instância do Time já declarada precisa de um novo `declare` para responder a `memory.list`.** Vale
+  também para a 0.7.0. `declare` mantém os dados. Até lá, `memory.list` responde
+  `memory.instance.undeclared`, e as operações que a instância já respondia continuam. Os passos estão em
+  `docs/team-memory.md`, na seção "Atualizar uma instância já declarada".
+- **Depois do `declare`, todo membro do time lê, também por conexão direta, o pedido inteiro de cada memória
+  aprovada que vale**, com a decisão, a evidência do merge e o cadastro da máquina que o assinou. Antes, só
+  quem enviou, Arquiteto e Liderança liam. Os pedidos que esperam decisão e os recusados continuam fechados
+  para os outros membros, e nenhuma permissão de gravação muda.
+
+### Added
+
+- **Leitura das memórias aprovadas do time (RM-121 F6a do orkastery)**: `orkmind team-memory request`
+  responde à operação `memory.list`. Qualquer pessoa com vínculo ativo no time, inclusive com o perfil
+  `reader`, recebe as memórias aprovadas nas importâncias pedidas, com o pedido assinado, a decisão e a
+  chave pública da máquina. A lista vai da aprovação mais nova para a mais antiga, com até 50 memórias e
+  1.048.576 bytes na linha inteira, e `total` conta todas. Memória sem pedido aprovado, ou diferente do
+  pedido, não entra. Nada é gravado. O contrato continua `orkmind.team-identity/v1`, e o corpus
+  `tests/fixtures/team-list-v1.json` é o do `ork`, byte a byte.
+
 ## [0.7.0] - 2026-12-31
 
 Esta versão traz o envio de memórias ao time, a leitura do catálogo e a revisão por Arquiteto e Liderança, pelo
