@@ -277,11 +277,13 @@ class PostgresRequestInstance(_IdentityInstance, PostgresTeamInstance):
 
     def has_list(self) -> bool:
         # The reading has no table. Looking for a function needs no privilege either, so every
-        # login gets the same answer.
-        found = self._one(
-            "SELECT 1 WHERE to_regprocedure('team_memory_lists_request(uuid)') IS NOT NULL"
+        # login gets the same answer. An Organization instance never has the reading, and `declare`
+        # would not give it: only a Team instance can be outdated.
+        outdated = self._one(
+            "SELECT 1 WHERE to_regclass('team_memory_members') IS NOT NULL"
+            " AND to_regprocedure('team_memory_lists_request(uuid)') IS NULL"
         )
-        return found is not None
+        return outdated is None
 
     def list_approved_memories(
         self, person_id: str, tenant_id: str, team_id: str, importance: list[str]

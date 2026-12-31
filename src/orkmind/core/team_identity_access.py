@@ -191,7 +191,10 @@ class ListInstance(ReviewInstance, Protocol):
     """A Team instance that also has the reading of the approved memories of a team."""
 
     def has_list(self) -> bool:
-        """Whether `declare` already gave the reading to this instance. The same for any login."""
+        """False when a Team instance still needs `declare` to have the reading.
+
+        The same for any login, also for one that cannot read the declaration.
+        """
 
     def list_approved_memories(
         self, person_id: str, tenant_id: str, team_id: str, importance: list[str]
@@ -564,6 +567,24 @@ def _has_operation(instance: ListInstance, operation: str) -> bool:
     return operation not in _REVIEW_OPERATIONS or instance.has_review()
 
 
+def _require_operation(instance: ListInstance, tenant_id: str, operation: str) -> None:
+    """Rule 7: the instance is the expected one and has what the operation needs."""
+    try:
+        require_instance(instance, TEAM, tenant_id)
+    except ValueError as refusal:
+        # A login that was never registered cannot read the declaration and is refused here by
+        # rule 9. When the reading is missing, rule 7 comes first, with the same refusal for all.
+        if (
+            operation == "memory.list"
+            and str(refusal) == "memory.identity.person-unknown"
+            and not instance.has_list()
+        ):
+            raise ValueError("memory.instance.undeclared") from None
+        raise
+    if not _has_operation(instance, operation):
+        raise ValueError("memory.instance.undeclared")
+
+
 def handle_request(
     instance: ListInstance, tenant_id: str, request: dict[str, Any]
 ) -> dict[str, Any]:
@@ -573,9 +594,7 @@ def handle_request(
     configured for the connection. Returns `result`, `request_id` and `request_hash`, and also the
     fields that the contract gives to the operations that only read.
     """
-    require_instance(instance, TEAM, tenant_id)
-    if not _has_operation(instance, request["operation"]):
-        raise ValueError("memory.instance.undeclared")
+    _require_operation(instance, tenant_id, request["operation"])
     if request["tenant_id"] != tenant_id:
         raise ValueError("memory.instance.tenant-mismatch")
     person_id = instance.active_person()
