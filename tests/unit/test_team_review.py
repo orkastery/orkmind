@@ -5,8 +5,10 @@ Ela não filtra por login: a recusa vem do serviço. O que o próprio banco apli
 """
 
 import copy
+import hashlib
 import json
 from contextlib import nullcontext
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -124,8 +126,8 @@ EXAMPLE_ITEM = {
 
 # A aprovação do exemplo, assinada com o par "TEST 2" da RFC 8032, que é público.
 APPROVER = "github:github.com/9000000000000002"
-APPROVER_KEY = "MCowBQYDK2VwAyEAPUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw="
-APPROVER_SEED = "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"
+APPROVER_KEY = "MCowBQYDK2VwAyEAPUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw="  # gitleaks:allow
+APPROVER_SEED = "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"  # gitleaks:allow
 APPROVAL = {
     "schema": "orkmind.team-identity-request/v1",
     "request_id": "55555555-5555-4555-8555-555555555555",
@@ -151,6 +153,13 @@ APPROVAL = {
         "mvkakYGGWzDe2NO3XFyfYkCBNMTI6Lvjk8ac+sHgdFEuGua+RyQxMBfA7P+Rw2VALg4+7LESuHZz4ZXW/vsuDg=="
     ),
 }
+
+
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures/team-review-v1.json"
+CORPUS = json.loads(FIXTURE.read_text(encoding="utf-8"))
+# sha256 de core/test/fixtures/team-review-v1.json do orkastery (commit 03c1a1c56):
+# o corpus é comum.
+ORK_CORPUS_SHA256 = "1797d060491dc51e18b44b633808122a1c0f0d0c22585213dd950a14839cced0"
 
 
 def merge_of(request, **changes):
@@ -637,6 +646,92 @@ def test_signed_examples_of_the_contract():
         "request_hash": "e0c278291660a90da53c7a2f3e9f2be6dff2f0a573b57ce7da836a2c34478dfc",
     }
     assert list_team_records(reader, TENANT, TEAM_ID)[1] == [EXAMPLE["payload"]]
+
+
+def corpus_database(changes=None):
+    """A instância do corpus, com o que um caso muda nela."""
+    base, changes = CORPUS["instance"], changes or {}
+    assert set(changes) <= {"requests", "decisions", "memories", "members"}
+    database = team_database()
+    database.put_catalog(base["catalog"])
+    database.now = CORPUS["now"]
+    # O vínculo que um caso muda vem depois do que já existe, e vale o último.
+    members = base["members"] + changes.get("members", [])
+    for member in members:
+        database.add_person(login_of(member["person_id"]), member["person_id"])
+        key = (member["person_id"], member["team_id"])
+        if member["active"]:
+            database.add_member(*key, member["profile"])
+        else:
+            database.members.pop(key, None)
+    for machine in base["machines"]:
+        # O corpus só tem a chave. A declaração não é conferida de novo quando chega um pedido.
+        fields = {key: machine[key] for key in ("person_id", "machine_id", "public_key")}
+        database.put_machine({**MACHINE, **fields})
+        if machine["revoked"]:
+            database.revoke_machine(machine["machine_id"])
+
+    by_hash, decided_by = {}, {}
+    for stored in base["requests"] + changes.get("requests", []):
+        request = stored["request"]
+        database.requests[request["request_id"]] = {
+            "request": request,
+            "request_hash": stored["request_hash"],
+        }
+        database.received_at[request["request_id"]] = stored["received_at"]
+        by_hash[stored["request_hash"]] = request["request_id"]
+        if request["operation"] == "memory.write":
+            decided_by[stored["request_hash"]] = request["request_id"]
+        elif request["operation"] in ("review.approve", "review.refuse"):
+            decided_by[request["payload"]["request_hash"]] = request["request_id"]
+    for stored in base["decisions"] + changes.get("decisions", []):
+        decision = Decision(
+            by_hash[stored["request_hash"]],
+            decided_by[stored["request_hash"]],
+            "approved" if stored["reason"] is None else "refused",
+            stored["person_id"],
+            stored["reason"],
+            stored["evidence"],
+        )
+        database.decisions[decision.request_id] = (decision, stored["decided_at"])
+    for memory in base["memories"] + changes.get("memories", []):
+        database.records[memory["record"]["id"]] = memory["record"]
+    return copy.deepcopy(database)
+
+
+def test_corpus_is_the_same_as_in_the_ork():
+    assert hashlib.sha256(FIXTURE.read_bytes()).hexdigest() == ORK_CORPUS_SHA256
+    assert CORPUS["instance"]["tenant_id"] == TENANT
+    # Os exemplos do corpus são os da página do contrato.
+    assert CORPUS["examples"] == {
+        "memory_submit": EXAMPLE,
+        "review_item": EXAMPLE_ITEM,
+        "pull_request_document": mandatory_document(EXAMPLE),
+        "review_approve": APPROVAL,
+        "approve_response": json.loads(operation_line("ok", **received(APPROVAL, "aprovado"))),
+    }
+    assert {case["request"]["operation"] for case in CORPUS["cases"]} == {
+        *("review.list", "review.read", "review.approve", "review.refuse"),
+        *("memory.submit", "memory.write", "profile.change"),
+    }
+
+
+def assert_corpus_case(case):
+    """A resposta do corpus, e na instância só a mudança que ele diz."""
+    database, request = corpus_database(), case["request"]
+    if case["response"]["state"] == "refused":
+        with pytest.raises(ValueError) as caught:
+            send(database, request)
+        answer = operation_line("refused", error=str(caught.value))
+    else:
+        answer = operation_line("ok", **send(database, request))
+    assert json.loads(answer) == case["response"], case["name"]
+    assert vars(database) == vars(corpus_database(case["changes"])), case["name"]
+
+
+@pytest.mark.parametrize("case", CORPUS["cases"], ids=lambda case: case["name"])
+def test_cases_of_the_corpus(case):
+    assert_corpus_case(case)
 
 
 def test_evidence_has_to_match_the_request(review):

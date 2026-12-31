@@ -183,20 +183,31 @@ def request_id(number):
 def structure(connection):
     """Tabelas, restrições, índices, regras por linha, funções e permissões."""
     queries = (
-        "SELECT table_name, column_name, data_type, is_nullable, column_default"
-        " FROM information_schema.columns WHERE table_schema = 'public' ORDER BY 1, 2",
-        "SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid)"
-        " FROM pg_constraint WHERE connamespace = 'public'::regnamespace ORDER BY 1, 2",
+        (
+            "SELECT table_name, column_name, data_type, is_nullable, column_default"
+            " FROM information_schema.columns WHERE table_schema = 'public' ORDER BY 1, 2"
+        ),
+        (
+            "SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid)"
+            " FROM pg_constraint WHERE connamespace = 'public'::regnamespace ORDER BY 1, 2"
+        ),
         "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY 1",
         "SELECT tablename, policyname, cmd, qual, with_check FROM pg_policies ORDER BY 1, 2",
-        "SELECT relname, relrowsecurity, ARRAY(SELECT x::text FROM unnest(relacl) x ORDER BY 1)"
-        " FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' ORDER BY 1",
-        "SELECT attrelid::regclass::text, attname,"
-        " ARRAY(SELECT x::text FROM unnest(attacl) x ORDER BY 1)"
-        " FROM pg_attribute WHERE attacl IS NOT NULL"
-        " AND attrelid::regclass::text LIKE 'team_memory_%' ORDER BY 1, 2",
-        "SELECT pg_get_functiondef(oid), ARRAY(SELECT x::text FROM unnest(proacl) x ORDER BY 1)"
-        " FROM pg_proc WHERE pronamespace = 'public'::regnamespace ORDER BY 1",
+        (
+            "SELECT relname, relrowsecurity, ARRAY(SELECT x::text FROM unnest(relacl) x ORDER BY 1)"
+            " FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'"
+            " ORDER BY 1"
+        ),
+        (
+            "SELECT attrelid::regclass::text, attname,"
+            " ARRAY(SELECT x::text FROM unnest(attacl) x ORDER BY 1)"
+            " FROM pg_attribute WHERE attacl IS NOT NULL"
+            " AND attrelid::regclass::text LIKE 'team_memory_%' ORDER BY 1, 2"
+        ),
+        (
+            "SELECT pg_get_functiondef(oid), ARRAY(SELECT x::text FROM unnest(proacl) x ORDER BY 1)"
+            " FROM pg_proc WHERE pronamespace = 'public'::regnamespace ORDER BY 1"
+        ),
     )
     return [connection.execute(query).fetchall() for query in queries]
 
@@ -2113,22 +2124,25 @@ class BothInstances:
         assert self._operations.declare() == "criado"
         self._commands = Commands(databases, monkeypatch, self._name, self._logins)
         self._readers = {}
+        # A instância em memória só guarda vínculo ativo. Estes a base guarda desativados.
+        self.inactive_members = []
         self.sent = 0
 
     def send(self, memory, request, login=None):
         login = login or login_of(request["person_id"])
         self.write(memory)
         known = list(memory.requests)
+        accepted = True
         try:
             expected = self._in_memory[0](memory, request, login)
         except ValueError as refusal:
-            expected = str(refusal)
+            accepted, expected = False, str(refusal)
         assert self._commands.request(login, request) == expected
         self.sent += 1
         if list(memory.requests) != known:
             self.align_dates(memory, request["request_id"])
         assert self.stored() == in_memory_state(memory)
-        if isinstance(expected, str):
+        if not accepted:
             raise ValueError(expected)
         return expected
 
@@ -2223,6 +2237,9 @@ class BothInstances:
             self._operations.add_person(self._logins[login], person_id)
         for (person_id, team_id), profile in state["members"].items():
             self._operations.add_member(person_id, team_id, profile)
+        for person_id, team_id, profile in self.inactive_members:
+            self._operations.add_member(person_id, team_id, profile)
+            self._operations.revoke_member(person_id, team_id)
         for person_id, active in state["people"].values():
             if not active:
                 self._operations.deactivate_person(person_id)
@@ -2287,6 +2304,19 @@ def test_exit_criterion_through_the_request_command(both, scenario):
 
 def test_signed_examples_of_the_contract(both):
     review_cases.test_signed_examples_of_the_contract()
+
+
+def test_cases_of_the_corpus(both):
+    """Todos os casos do corpus comum com o `ork`, com a mesma resposta e a mesma mudança."""
+    both.inactive_members = [
+        (member["person_id"], member["team_id"], member["profile"])
+        for member in review_cases.CORPUS["instance"]["members"]
+        if not member["active"]
+    ]
+    assert both.inactive_members
+    for case in review_cases.CORPUS["cases"]:
+        review_cases.assert_corpus_case(case)
+    assert both.sent == len(review_cases.CORPUS["cases"])
 
 
 def _rules_in_order(review):
