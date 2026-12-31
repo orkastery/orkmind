@@ -3,6 +3,7 @@
 O que só o banco prova: quem lê, por conexão direta, o pedido de uma memória que vale, a decisão
 dele e a chave de quem o assinou, o que o `declare` muda numa instância da 0.7.0 e a consulta que
 dá a `memory.list` a mesma resposta para todo membro, também sem estatísticas das tabelas.
+O critério de saída, no fim deste arquivo, passa pelo comando `request`, com um login por pessoa.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -15,7 +16,9 @@ from orkmind.core.company_brain import digest
 from orkmind.core.team_identity import request_hash
 from orkmind.core.team_identity_access import MAX_LISTED, ApprovedMemory
 from orkmind.core.team_memory import IMPORTANCES
+from orkmind.core.team_memory_access import TEAM
 from orkmind.store.team_identity import PostgresRequestInstance
+from orkmind.store.team_memory import TeamMemoryStore
 from orkmind.store.team_memory_instance import TeamOperations
 from tests.integration.team_memory_databases import disposable_databases
 from tests.integration.test_team_identity import (
@@ -25,6 +28,7 @@ from tests.integration.test_team_identity import (
     READER,
     RECORD,
     ROW_SECURITY,
+    Commands,
     insert,
     visible,
 )
@@ -32,8 +36,10 @@ from tests.integration.test_team_review import (
     ARCHITECT,
     GRANTED,
     REVIEW_TABLES,
+    BothInstances,
     ReviewDatabase,
     answer,
+    approval_by,
     assert_nothing_changes_or_disappears,
     insert_decision,
     insert_record,
@@ -41,7 +47,18 @@ from tests.integration.test_team_review import (
     request_id,
     structure,
 )
-from tests.unit.test_team_identity_service import OTHER_PERSON, PERSON, TEAM_ID, TENANT
+from tests.unit import test_team_identity_service as service_cases
+from tests.unit import test_team_list as list_cases
+from tests.unit import test_team_review as review_cases
+from tests.unit.test_team_identity_machines import registration_of, signed
+from tests.unit.test_team_identity_service import (
+    OTHER_PERSON,
+    PERSON,
+    TEAM_ID,
+    TENANT,
+    login_of,
+    received,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -544,3 +561,271 @@ def test_waiting_requests_of_the_machine_do_not_delay_the_list(team):
     store_many(team, signed)
     approve_many(team, written, approved_at)
     assert_answers_in_time(team, MAX_LISTED, [request["request_id"] for request in written])
+
+
+# O critério de saída da F6a, pelo comando `request`.
+FORBIDDEN = "memory.access.forbidden"
+MEMBERS = ("reader", "a", "maintainer", "architect", "leadership")
+
+
+@pytest.fixture
+def commands(team, databases, monkeypatch):
+    return Commands(databases, monkeypatch, team.name, team.logins)
+
+
+def list_by(sender, importance=IMPORTANCES, **changes):
+    payload = {"importance": list(importance)}
+    return sender.check(**{"operation": "memory.list", "payload": payload, **changes})
+
+
+def listed_ids(team, commands, name, **changes):
+    """Os `request_id` que a pessoa recebe, depois de conferir o total."""
+    found = commands.request(name, list_by(team.senders[name], **changes))
+    assert (found["result"], found["total"]) == ("listado", len(found["items"])), name
+    return sorted(item["request"]["request_id"] for item in found["items"])
+
+
+def test_exit_criterion_reader_receives_the_list(databases, monkeypatch):
+    """Tudo pelos comandos, do cadastro à leitura, com os exemplos assinados do contrato."""
+    examples = list_cases.CORPUS["examples"]
+    example, response = examples["memory_list"], examples["list_response"]
+    (item,) = response["items"]
+    memory, decision = item["request"], item["decision"]
+    people = {
+        "author": (memory["person_id"], "builder"),
+        "approver": (decision["person_id"], "leadership"),
+        "reader": (example["person_id"], "reader"),
+    }
+    logins = {name: databases.login(name) for name in ("operator", *people)}
+    name = databases.database("list", logins["operator"])
+    commands = Commands(databases, monkeypatch, name, logins)
+    request, operate = commands.request, commands.operate
+    assert request("reader", example) == "memory.instance.undeclared"
+    assert operate("declare", "--instance", TEAM) == "criado"
+    operator = databases.connect(name, logins["operator"])
+    TeamMemoryStore(operator).put_catalog(list_cases.CORPUS["instance"]["catalog"])
+    senders = {}
+    for login, (person_id, profile) in people.items():
+        senders[login] = list_cases.example_sender(person_id)
+        person = ("--person", person_id)
+        membership = ("--team", example["team_id"], "--profile", profile)
+        assert operate("add-person", "--login", logins[login], *person) == "criado"
+        assert operate("add-member", *person, *membership) == "criado"
+        registration = registration_of(signed(senders[login]))
+        assert operate("add-machine", document=registration) == "criado"
+
+    expected = {key: value for key, value in response.items() if key not in ("schema", "state")}
+    empty = {**expected, "total": 0, "items": []}
+    assert request("reader", example) == empty
+    assert request("author", memory) == received(memory)
+    assert request("reader", example) == empty
+    approval = approval_by(senders["approver"], 1, memory, decision["evidence"])
+    assert request("approver", approval) == received(approval, "aprovado")
+
+    # As datas são da hora do banco. Com as do exemplo, a resposta é a da página, campo a campo.
+    for table, column, date in (
+        ("team_memory_requests", "received_at", item["received_at"]),
+        ("team_memory_decisions", "decided_at", decision["decided_at"]),
+    ):
+        changed = operator.execute(
+            f"UPDATE {table} SET {column} = %s WHERE request_id = %s", (date, memory["request_id"])
+        )
+        assert changed.rowcount == 1
+    assert request("reader", example) == expected
+    # O exemplo só vale pelo login de quem o assinou.
+    assert request("author", example) == "memory.identity.person-mismatch"
+
+
+class BothLists(BothInstances):
+    """As duas instâncias, também com o login de quem nenhuma delas conhece."""
+
+    def send(self, memory, request, login=None):
+        login = login or login_of(request["person_id"])
+        if login not in self._logins:
+            self._logins[login] = self._databases.login(login)
+        return super().send(memory, request, login)
+
+
+@pytest.fixture
+def both(databases, monkeypatch):
+    """Todo envio dos testes em memória passa também pelo PostgreSQL."""
+    instances = BothLists(databases, monkeypatch)
+    for cases in (service_cases, review_cases, list_cases):
+        monkeypatch.setattr(cases, "send", instances.send)
+    yield instances
+    assert instances.sent > 0
+
+
+def test_cases_of_the_corpus(both):
+    """Todos os casos do corpus comum com o `ork`, com a mesma resposta nas duas instâncias."""
+    corpus = list_cases.CORPUS
+    both.inactive_members = [
+        (member["person_id"], member["team_id"], member["profile"])
+        for member in corpus["instance"]["members"]
+        if not member["active"]
+    ]
+    assert both.inactive_members
+    for case in corpus["cases"]:
+        review_cases.assert_corpus_case(case, corpus)
+    assert both.sent == len(corpus["cases"])
+
+
+def test_pending_and_refused_do_not_appear(team, commands):
+    approved = team.decided("a", 1)
+    team.keep(approved)
+    # O mesmo registro da memória que vale, à espera e recusado.
+    team.send("a", 2, approved["payload"])
+    team.decided("a", 3, approved["payload"], status="refused")
+    # Outros dois, com o registro gravado por quem opera a base.
+    team.keep(team.send("maintainer", 4))
+    team.keep(team.decided("maintainer", 5, status="refused"))
+    # E dois sem memória, como o serviço os deixa.
+    waiting = team.send("a", 6)
+    team.decided("a", 7, status="refused")
+
+    connections = {name: team.connect(name) for name in ("reader", "a", "maintainer")}
+    # Por conexão direta, cada pessoa lê a mais só o que ela mesma enviou.
+    sent = {"reader": ([], []), "a": ([2, 3, 6, 7], [3, 7]), "maintainer": ([4, 5], [5])}
+
+    def assert_only(*in_force):
+        for name in MEMBERS:
+            assert listed_ids(team, commands, name) == sorted(map(request_id, in_force)), name
+        for name, (requests, decisions) in sent.items():
+            for table, own in (
+                ("team_memory_requests", requests),
+                ("team_memory_decisions", decisions),
+            ):
+                expected = sorted(map(request_id, {*in_force, *own}))
+                assert visible(connections[name], table, "request_id") == expected, (name, table)
+
+    assert_only(1)
+    # O que esperava aparece para todos quando é aprovado. Os outros continuam fora.
+    approval = approval_by(team.senders["architect"], 8, waiting)
+    assert commands.request("architect", approval) == received(approval, "aprovado")
+    assert_only(1, 6)
+
+
+def test_person_without_membership_is_forbidden(team, commands):
+    """Nos dois times há memória para ler: a recusa não vem de uma lista vazia."""
+    team.keep(team.decided("a", 1))
+    elsewhere = team.decided("b", 2, {"team_id": OTHER_TEAM}, by="b", team_id=OTHER_TEAM)
+    team.keep(elsewhere)
+    here, there = [request_id(1)], [request_id(2)]
+
+    def assert_forbidden(name, **changes):
+        # Também na importância que não tem memória: não é uma lista vazia.
+        for importance in (IMPORTANCES, ["low"]):
+            request = list_by(team.senders[name], importance, **changes)
+            assert commands.request(name, request) == FORBIDDEN, name
+
+    # Sem vínculo nenhum, só em outro time e num time que não existe.
+    for team_id in (TEAM_ID, OTHER_TEAM):
+        assert_forbidden("teamless", team_id=team_id)
+    assert_forbidden("b")
+    assert listed_ids(team, commands, "b", team_id=OTHER_TEAM) == there
+    for name in MEMBERS:
+        assert_forbidden(name, team_id=OTHER_TEAM)
+        assert_forbidden(name, team_id="time-sem-cadastro")
+
+    # Cada perfil recebe até o vínculo ser revogado, e de novo quando ele volta.
+    profiles = {login: profile for login, team_id, profile in team.memberships()}
+    for name in MEMBERS:
+        person_id = team.senders[name].person_id
+        assert listed_ids(team, commands, name) == here, name
+        assert team.operations.revoke_member(person_id, TEAM_ID) == "atualizado"
+        assert_forbidden(name)
+        assert team.operations.add_member(person_id, TEAM_ID, profiles[name]) == "atualizado"
+        assert listed_ids(team, commands, name) == here, name
+
+
+def every_row(connection):
+    """Todas as linhas de todas as tabelas da base, com a transação que gravou cada uma."""
+    tables = connection.execute(
+        "SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables"
+        " WHERE schemaname NOT IN ('pg_catalog', 'information_schema')"
+    ).fetchall()
+    return {
+        table["name"]: connection.execute(
+            "SELECT ctid::text AS place, xmin::text AS written, stored::text AS columns"
+            f" FROM {table['name']} AS stored ORDER BY 1"
+        ).fetchall()
+        for table in tables
+    }
+
+
+def test_reading_changes_no_table(team, commands):
+    stored = team.decided("a", 1)
+    team.keep(stored)
+    team.send("a", 2)
+    team.connection.execute(
+        "UPDATE team_memory_machines SET active = false WHERE machine_id = %s",
+        (team.machine_id("maintainer"),),
+    )
+    before = every_row(team.connection)
+    assert set(before) == {f"public.{table}" for table in REVIEW_TABLES}
+    assert all(before.values())
+
+    reader = team.senders["reader"]
+    accepted = [
+        *((name, list_by(team.senders[name]), 1) for name in MEMBERS if name != "maintainer"),
+        ("reader", list_by(reader), 1),
+        ("reader", list_by(reader, ["low"]), 0),
+        # O `request_id` de um pedido já guardado.
+        ("a", list_by(team.senders["a"], request_id=stored["request_id"]), 1),
+        ("reader", list_by(reader, request_id=stored["request_id"]), 1),
+    ]
+    for name, request, total in accepted:
+        assert commands.request(name, request)["total"] == total, name
+        assert every_row(team.connection) == before, name
+
+    request = list_by(reader)
+
+    def without(field):
+        return {key: value for key, value in request.items() if key != field}
+
+    refusals = [
+        ("reader", without("person_id"), "memory.identity.person-missing"),
+        ("reader", without("machine_id"), "memory.identity.machine-missing"),
+        ("reader", without("signature"), "memory.identity.signature-missing"),
+        (
+            "reader",
+            list_by(reader, operation="memory.search"),
+            "memory.identity.operation-unsupported",
+        ),
+        ("reader", list_by(reader, []), "memory.identity.request-invalid"),
+        (
+            "reader",
+            list_by(reader, tenant_id="outra-empresa"),
+            "memory.instance.tenant-mismatch",
+        ),
+        ("unknown", request, "memory.identity.person-unknown"),
+        ("a", request, "memory.identity.person-mismatch"),
+        (
+            "reader",
+            list_by(reader, machine_id=team.machine_id("a")),
+            "memory.identity.machine-unknown",
+        ),
+        ("maintainer", list_by(team.senders["maintainer"]), "memory.identity.machine-revoked"),
+        (
+            "reader",
+            {**request, "payload": {"importance": ["low"]}},
+            "memory.identity.signature-invalid",
+        ),
+        ("teamless", list_by(team.senders["teamless"]), FORBIDDEN),
+    ]
+    for name, refused_request, reason in refusals:
+        assert commands.request(name, refused_request) == reason
+        assert every_row(team.connection) == before, reason
+
+    # A mesma comparação vê um envio, e só na tabela dele.
+    submitted = team.senders["a"].submit(request_id=request_id(3))
+    assert commands.request("a", submitted) == received(submitted)
+    after = every_row(team.connection)
+    assert {table for table in before if after[table] != before[table]} == {
+        "public.team_memory_requests"
+    }
+
+
+def test_review_read_stays_as_it_was(both):
+    """A regra por linha mostra o pedido da lista a todo membro. `review.read`, não."""
+    list_cases.test_review_read_stays_as_it_was(list_cases.TeamList())
