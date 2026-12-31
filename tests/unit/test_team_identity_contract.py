@@ -24,9 +24,16 @@ from orkmind.core.team_identity import (
     REFUSALS,
     REGISTRATION_ADAPTER,
     REQUEST_ADAPTER,
+    REVIEW_REFUSALS,
     CatalogRead,
     IdentityCheck,
     MemorySubmit,
+    MemoryWrite,
+    ProfileChange,
+    ReviewApprove,
+    ReviewList,
+    ReviewRead,
+    ReviewRefuse,
     identity_contract_schema,
     machine_id_of,
     read_registration,
@@ -35,6 +42,7 @@ from orkmind.core.team_identity import (
     signature_matches,
     signed_text,
 )
+from orkmind.core.team_memory import PROFILES
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests/fixtures/team-identity-v1.json"
@@ -58,6 +66,27 @@ DOCUMENTS = {
 REQUEST_HASHES = {
     "identity_check": "8cc23c1327eb1ec12b2ad02958cff8132311817c917ac8c0851172fca2c07b4f",
     "memory_submit": "fded90c8e5a1b4bc47bb1b11cf43e8398b87b0ea885e5beda8ed4d578aa38d6a",
+}
+
+REVIEWED_HASH = "5b43ba8a98cc51ed11f81947f4fab256c299992fcf0e6b2187d48f28f8cd0348"
+# A evidência do exemplo de aprovação da página da revisão.
+MERGE = {
+    "forge": "github",
+    "host": "github.com",
+    "id": 42,
+    "endpoint": "repos/empresa-exemplo/rede/pulls/42",
+    "commit": "1f0e2d3c4b5a69788796a5b4c3d2e1f001234567",
+    "merged_by": "github:github.com/9000000000000002",
+    "sha256": "5c35709a89a26610377502c5f4f2da922bec2e61d7a1cd47c351bb31311a4505",
+}
+# As seis operações da revisão, na ordem do contrato, com um payload válido de cada uma.
+REVIEW_PAYLOADS = {
+    "review.list": {"scope": "team"},
+    "review.read": {"request_hash": REVIEWED_HASH},
+    "review.approve": {"request_hash": REVIEWED_HASH, "evidence": MERGE},
+    "review.refuse": {"request_hash": REVIEWED_HASH, "reason": "Já existe uma memória igual."},
+    "memory.write": SUBMIT["payload"],
+    "profile.change": {"person_id": CHECK["person_id"], "profile": "architect"},
 }
 
 
@@ -150,12 +179,24 @@ def test_documents_are_closed():
     assert text == json.dumps(identity_contract_schema(), indent=2, ensure_ascii=False) + "\n"
     assert stored["$id"] == "orkmind.team-identity/v1"
     assert set(stored["$defs"]) == {
+        "Approval",
         "CatalogRead",
+        "CitedRequest",
         "Evidence",
         "IdentityCheck",
+        "ListScope",
         "Machine",
         "MemorySubmit",
+        "MemoryWrite",
+        "MergeEvidence",
+        "NewProfile",
+        "ProfileChange",
+        "Refusal",
         "Registration",
+        "ReviewApprove",
+        "ReviewList",
+        "ReviewRead",
+        "ReviewRefuse",
     }
     for definition in stored["$defs"].values():
         assert definition["additionalProperties"] is False
@@ -430,8 +471,155 @@ def test_form_rules_use_only_the_bytes(reader, raw, reason):
     assert refused.value.__context__ is None
 
 
+def review_request(operation, payload):
+    # A assinatura só tem a forma certa: aqui ela não é conferida.
+    return {**CHECK, "operation": operation, "payload": payload}
+
+
+def approval(**changes):
+    return {"request_hash": REVIEWED_HASH, "evidence": {**MERGE, **changes}}
+
+
+def refusal(reason):
+    return {"request_hash": REVIEWED_HASH, "reason": reason}
+
+
+GITLAB = {
+    "forge": "gitlab",
+    "host": "gitlab.example.com:8443",
+    "id": 7,
+    "endpoint": "projects/empresa%2Fgrupo%2Frede/merge_requests/7",
+    "merged_by": "gitlab:gitlab.example.com:8443/9",
+}
+REVIEW_ACCEPTED = [
+    *REVIEW_PAYLOADS.items(),
+    ("review.list", {"scope": "own"}),
+    ("review.approve", {"request_hash": REVIEWED_HASH, "evidence": None}),
+    ("review.approve", approval(**GITLAB)),
+    # Forja, host e número que não combinam têm a forma certa: a recusa é a da regra 25.
+    ("review.approve", approval(forge="gitlab", host="outro.example.com", id=43)),
+    *[("review.refuse", refusal(reason)) for reason in ["x", " x ", "é" * 500, "\U0001f642" * 500]],
+    # O registro fica para a regra 20.
+    ("memory.write", {}),
+    ("memory.write", {"any": 1}),
+    *[
+        ("profile.change", {"person_id": CHECK["person_id"], "profile": profile})
+        for profile in PROFILES
+    ],
+]
+ABOVE_THE_LIMIT = "github:github.com/9007199254740992"
+REVIEW_REFUSED = [
+    *[
+        (operation, payload)
+        for operation in REVIEW_PAYLOADS
+        for payload in [None, [], "x", 1, [REVIEW_PAYLOADS[operation]]]
+    ],
+    # Campo a mais e campo a menos; em `memory.write`, isso é do registro.
+    *[
+        (operation, wrong)
+        for operation, payload in REVIEW_PAYLOADS.items()
+        if operation != "memory.write"
+        for wrong in [{**payload, "extra": None}, *(without(payload, name) for name in payload)]
+    ],
+    *[("review.list", {"scope": scope}) for scope in ["all", "Team", "", None, ["team"]]],
+    *[
+        (operation, {**REVIEW_PAYLOADS[operation], "request_hash": value})
+        for operation in ["review.read", "review.approve", "review.refuse"]
+        for value in [REVIEWED_HASH[1:], REVIEWED_HASH.upper(), REVIEWED_HASH + "\n", "", None]
+    ],
+    *[
+        ("review.approve", {"request_hash": REVIEWED_HASH, "evidence": evidence})
+        for evidence in [{}, [], "x", False, *(without(MERGE, name) for name in MERGE)]
+    ],
+    *[
+        ("review.approve", approval(**{name: value}))
+        for name, values in {
+            "extra": [None],
+            "forge": ["bitbucket", "GitHub", None],
+            "host": ["GitHub.com", "", None],
+            "id": [0, -1, 9007199254740992, "42", 42.0, True, None],
+            "endpoint": [
+                "repos/empresa-exemplo/rede/issues/comments/42",
+                "projects/empresa%2Frede/issues/1/notes/42",
+                "repos/empresa-exemplo/rede/pulls/42/",
+                "repos/empresa-exemplo/rede/pulls/042",
+                "projects/rede/merge_requests/42",
+                "repos/empresa-exemplo/" + "r" * 1000 + "/pulls/42",
+                None,
+            ],
+            "commit": [MERGE["commit"][1:], MERGE["commit"] + "0", MERGE["commit"].upper(), None],
+            "merged_by": ["9000000000000002", ABOVE_THE_LIMIT, None],
+            "sha256": [MERGE["sha256"][1:], None],
+        }.items()
+        for value in values
+    ],
+    *[
+        ("review.refuse", refusal(reason))
+        for reason in ["", " ", " \t\n ", "\u00a0\u2003", "é" * 501, 1, None]
+    ],
+    *[
+        ("profile.change", {**REVIEW_PAYLOADS["profile.change"], name: value})
+        for name, values in {
+            "person_id": ["42", ABOVE_THE_LIMIT, "", None],
+            "profile": ["admin", "Architect", "", None, ["architect"]],
+        }.items()
+        for value in values
+    ],
+]
+
+
+def test_review_payloads_are_closed():
+    for operation, payload in REVIEW_ACCEPTED:
+        document = review_request(operation, payload)
+        assert read_request(raw_of(document)) == document, (operation, payload)
+        assert conforms(ADAPTER, document), (operation, payload)
+    for operation, payload in REVIEW_REFUSED:
+        document = review_request(operation, payload)
+        with pytest.raises(ValueError) as refused:
+            read_request(raw_of(document))
+        assert refused.value.args == (REQUEST_INVALID,), (operation, payload)
+        assert not conforms(ADAPTER, document), (operation, payload)
+    # O pedido também é fechado, e o payload é o da operação dele.
+    for operation, payload in REVIEW_PAYLOADS.items():
+        document = review_request(operation, payload)
+        assert not conforms(REQUEST_ADAPTER, {**document, "extra": None}), operation
+        for field in document:
+            assert not conforms(REQUEST_ADAPTER, without(document, field)), (operation, field)
+        for other, another in REVIEW_PAYLOADS.items():
+            if other != operation and operation != "memory.write":
+                assert not conforms(REQUEST_ADAPTER, review_request(operation, another)), other
+
+
+def test_review_refusals_are_the_new_ones_of_the_contract():
+    # Na ordem das regras 16 a 19 e 23 a 26. As outras já existiam na F1 e na F3.
+    assert REVIEW_REFUSALS == (
+        "memory.access.profile-forbidden",
+        "memory.review.request-unknown",
+        "memory.review.already-decided",
+        "memory.review.request-invalid",
+        "memory.review.record-exists",
+        "memory.review.merge-required",
+        "memory.review.evidence-mismatch",
+        "memory.member.unknown",
+    )
+    assert not set(REVIEW_REFUSALS) & set(REFUSALS)
+
+
 def test_form_limits_and_operations_are_the_ones_of_the_contract():
     assert MAX_INPUT_BYTES == 262_144
-    models = (IdentityCheck, MemorySubmit, CatalogRead)
+    models = (
+        IdentityCheck,
+        MemorySubmit,
+        CatalogRead,
+        ReviewList,
+        ReviewRead,
+        ReviewApprove,
+        ReviewRefuse,
+        MemoryWrite,
+        ProfileChange,
+    )
     operations = [m.model_fields["operation"].annotation for m in models]
-    assert tuple(v for annotation in operations for v in get_args(annotation)) == OPERATIONS
+    in_the_schema = tuple(v for annotation in operations for v in get_args(annotation))
+    assert in_the_schema == ("identity.check", "memory.submit", "catalog.read", *REVIEW_PAYLOADS)
+    # A instância responde a todas.
+    assert OPERATIONS == in_the_schema

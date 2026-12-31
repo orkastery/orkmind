@@ -1,0 +1,12 @@
+[
+  {
+    "fingerprint": "a15eb14274940d80b28ec5a1254278fe88e04b33f3101fb1a852a09d8e7dfc1d",
+    "tool": "gitleaks",
+    "rule": "generic-api-key",
+    "file": "tests/unit/test_team_review.py",
+    "reason": "Par TEST 2 publico da RFC 8032, secao 7.1, usado como vetor de teste. A linha ja leva gitleaks:allow; a dispensa cobre o commit anterior da branch.",
+    "decidedBy": "condutor",
+    "decisionRef": "6fe22480-e346-4e5b-9013-4a8ab563fbcf",
+    "date": "2026-12-31"
+  }
+]

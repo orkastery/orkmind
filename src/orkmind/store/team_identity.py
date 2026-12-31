@@ -1,4 +1,4 @@
-"""RM-121 F3 (orkastery): signed requests and machines of a Team instance in PostgreSQL.
+"""RM-121 F3 and F5 (orkastery): signed requests, their review and the machines in PostgreSQL.
 
 `PostgresRequestInstance` is the instance seen by the login of who sends, and
 `PostgresMachineRegistry` by who operates it. The rules and their order are in
@@ -18,14 +18,29 @@ from typing import Any
 from psycopg.errors import InsufficientPrivilege
 from psycopg.types.json import Jsonb
 
+from orkmind.core.company_brain import digest
 from orkmind.core.team_identity_access import (
+    MAX_LISTED,
+    Decision,
     MachineOwner,
+    MemoryRequest,
     RegisteredMachine,
     add_machine,
     revoke_machine,
 )
 from orkmind.core.team_memory_access import InstanceDeclaration
 from orkmind.store.team_memory_instance import PostgresInstance, PostgresTeamInstance
+
+# Where a scope of `review.list` looks, and the direction of its order.
+_SCOPES = {
+    "team": ("d.request_id IS NULL", "ASC"),
+    "own": ("r.person_id = %(person)s", "DESC"),
+}
+
+
+def _utc(column: str) -> str:
+    """The date in the form of the contract, by the clock of the database."""
+    return f"""to_char({column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')"""
 
 
 class _IdentityInstance(PostgresInstance):
@@ -44,6 +59,13 @@ class _IdentityInstance(PostgresInstance):
         except InsufficientPrivilege:
             raise ValueError("memory.access.forbidden") from None
 
+    @contextmanager
+    def _transaction(self) -> Iterator[None]:
+        with self.connection.transaction():
+            # Each statement must see what another transaction has just written.
+            self.connection.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+            yield
+
     def declaration(self) -> InstanceDeclaration | None:
         # A Team instance declared by 0.6.0 receives the tables when `declare` runs again. Looking
         # for a table needs no privilege, so every login gets the same answer.
@@ -55,7 +77,7 @@ class _IdentityInstance(PostgresInstance):
 
 
 class PostgresRequestInstance(_IdentityInstance, PostgresTeamInstance):
-    """The Team instance for `handle_request`: `RequestInstance`."""
+    """The Team instance for `handle_request`: `RequestInstance` and `ReviewInstance`."""
 
     def declaration(self) -> InstanceDeclaration | None:
         try:
@@ -123,16 +145,130 @@ class PostgresRequestInstance(_IdentityInstance, PostgresTeamInstance):
             },
         )
 
+    def has_review(self) -> bool:
+        # Like in `declaration`, every login gets the same answer.
+        found = self._one("SELECT 1 WHERE to_regclass('team_memory_decisions') IS NOT NULL")
+        return found is not None
+
+    @contextmanager
+    def review_transaction(self, request_id: str) -> Iterator[None]:
+        with self._transaction():
+            # Held until the end. The second copy of a request then finds the first one stored.
+            self._one(
+                "SELECT pg_advisory_xact_lock("
+                "hashtextextended('team_memory_requests:' || %(id)s::uuid, 0))",
+                {"id": request_id},
+            )
+            yield
+
+    def list_memory_requests(
+        self, person_id: str, team_id: str, profile: str, scope: str
+    ) -> tuple[int, list[MemoryRequest]]:
+        where, direction = _SCOPES[scope]
+        return self._memory_requests(
+            where,
+            direction,
+            {
+                "person": person_id,
+                "team": team_id,
+                "profile": profile,
+                "limit": MAX_LISTED,
+                "omitted": ["payload", "content"],
+            },
+        )
+
+    def find_memory_requests(
+        self, person_id: str, team_id: str, profile: str, request_hash: str
+    ) -> list[MemoryRequest]:
+        _, found = self._memory_requests(
+            "r.request_hash = %(hash)s",
+            "ASC",
+            {
+                "person": person_id,
+                "team": team_id,
+                "profile": profile,
+                "hash": request_hash,
+                "limit": None,
+                "omitted": [],
+            },
+        )
+        return found
+
+    def _memory_requests(
+        self, where: str, direction: str, params: Mapping[str, Any]
+    ) -> tuple[int, list[MemoryRequest]]:
+        """How many memory requests of the team match, and the first ones.
+
+        One statement, so the total, the requests, their decisions and the profile that lets the
+        person read them are of the same moment.
+        """
+        row = self._one(
+            "WITH found AS (SELECT r.request_id, r.request_hash, r.received_at, r.request,"
+            " d.status, d.person_id, d.decided_at, d.reason, d.evidence"
+            " FROM team_memory_requests r LEFT JOIN team_memory_decisions d USING (request_id)"
+            " WHERE r.team_id = %(team)s"
+            " AND r.request ->> 'operation' IN ('memory.submit', 'memory.write')"
+            f" AND {where})"
+            " SELECT EXISTS (SELECT 1 FROM team_memory_members WHERE active"
+            " AND person_id = %(person)s AND team_id = %(team)s"
+            " AND profile = %(profile)s) AS reads,"
+            " (SELECT count(*) FROM found) AS total,"
+            " ARRAY(SELECT jsonb_build_object("
+            f"'request_hash', request_hash, 'received_at', {_utc('received_at')},"
+            " 'status', coalesce(status, 'pending'),"
+            " 'request', request #- %(omitted)s::text[],"
+            " 'decision', CASE WHEN status IS NOT NULL THEN jsonb_build_object("
+            f"'person_id', person_id, 'decided_at', {_utc('decided_at')},"
+            " 'reason', reason, 'evidence', evidence) END)"
+            f" FROM found ORDER BY received_at {direction}, request_id {direction}"
+            " LIMIT %(limit)s::integer) AS requests",
+            params,
+        )
+        if row is None or not row["reads"]:
+            raise ValueError("memory.access.forbidden")
+        return row["total"], [MemoryRequest(**request) for request in row["requests"]]
+
+    def store_decision(self, decision: Decision) -> bool:
+        # The database gives the date. A decision still being written is waited for.
+        return self._written(
+            "INSERT INTO team_memory_decisions"
+            " (request_id, decision_request_id, status, person_id, reason, evidence)"
+            " VALUES (%(request_id)s, %(decision_request_id)s, %(status)s, %(person_id)s,"
+            " %(reason)s, %(evidence)s) ON CONFLICT DO NOTHING",
+            {
+                **vars(decision),
+                "evidence": None if decision.evidence is None else Jsonb(decision.evidence),
+            },
+        )
+
+    def record_exists(self, record_id: str) -> bool:
+        row = self._one("SELECT team_memory_record_exists(%(id)s) AS found", {"id": record_id})
+        return row is not None and row["found"] is True
+
+    def store_record(self, record: dict[str, Any]) -> bool:
+        # Not `put_record`, which replaces the memory that has the same id.
+        return self._written(
+            "INSERT INTO team_memory_records"
+            " (tenant_id, id, team_id, importance, record, content_hash)"
+            " VALUES (%(tenant_id)s, %(id)s, %(team_id)s, %(importance)s, %(record)s,"
+            " %(content_hash)s) ON CONFLICT DO NOTHING",
+            {
+                **{key: record[key] for key in ("tenant_id", "id", "team_id", "importance")},
+                "record": Jsonb(record),
+                "content_hash": digest(record),
+            },
+        )
+
+    def change_profile(self, team_id: str, person_id: str, profile: str) -> bool:
+        row = self._one(
+            "SELECT team_memory_change_profile(%(team)s, %(person)s, %(profile)s) AS changed",
+            {"team": team_id, "person": person_id, "profile": profile},
+        )
+        return row is not None and row["changed"] is True
+
 
 class PostgresMachineRegistry(_IdentityInstance):
     """The Team instance for who operates it: `MachineRegistry`. Each change is a transaction."""
-
-    @contextmanager
-    def _transaction(self) -> Iterator[None]:
-        with self.connection.transaction():
-            # Each statement must see a machine that another registration has just written.
-            self.connection.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
-            yield
 
     def add(self, tenant_id: str, registration: dict[str, Any]) -> str:
         """`add_machine` of the service, in one transaction."""

@@ -3,7 +3,8 @@
 Who sends a memory to the Team instance, and from which machine: the declaration signed by the
 machine, the registration made by the operator and the identified request. The reference is
 `docs/referencia/contratos/identidade-do-time-rm121.md` of orkastery, completed by
-`catalogo-do-time-rm121.md` for `catalog.read`. The corpora `team-identity-v1.json` and
+`catalogo-do-time-rm121.md` for `catalog.read` and by `revisao-do-time-rm121.md` for the six
+operations of the review (F5). The corpora `team-identity-v1.json` and
 `team-catalog-v1.json`, in `tests/fixtures`, are shared byte for byte with the `ork`.
 """
 
@@ -27,6 +28,7 @@ CONTRACT_ID = "orkmind.team-identity/v1"
 MACHINE_SCHEMA = "orkmind.team-identity-machine/v1"
 REGISTRATION_SCHEMA = "orkmind.team-identity-registration/v1"
 REQUEST_SCHEMA = "orkmind.team-identity-request/v1"
+MANDATORY_SCHEMA = "orkmind.team-memory-mandatory/v1"
 
 # Every `memory.identity.*` refusal of the contract: the registration ones, then the request ones.
 REFUSALS = (
@@ -48,7 +50,30 @@ REFUSALS = (
     "memory.identity.profile-mismatch",
 )
 
-OPERATIONS = ("identity.check", "memory.submit", "catalog.read")
+# The refusals that only the operations of the review have, in the order of their contract.
+REVIEW_REFUSALS = (
+    "memory.access.profile-forbidden",
+    "memory.review.request-unknown",
+    "memory.review.already-decided",
+    "memory.review.request-invalid",
+    "memory.review.record-exists",
+    "memory.review.merge-required",
+    "memory.review.evidence-mismatch",
+    "memory.member.unknown",
+)
+
+# The operations the instance answers. Any other is `memory.identity.operation-unsupported`.
+OPERATIONS = (
+    "identity.check",
+    "memory.submit",
+    "catalog.read",
+    "review.list",
+    "review.read",
+    "review.approve",
+    "review.refuse",
+    "memory.write",
+    "profile.change",
+)
 
 MAX_INPUT_BYTES = 262_144
 # The document itself is the first level.
@@ -70,6 +95,16 @@ def _safe_account(person_id: str) -> str:
     return person_id
 
 
+def _not_blank(reason: str) -> str:
+    if not reason.strip():
+        raise ValueError("reason with only spaces")
+    return reason
+
+
+Forge = Literal["github", "gitlab"]
+Host = Annotated[str, Field(min_length=1, max_length=160, pattern=rf"^{_HOST}$")]
+# The id of a comment, or the number of a pull request.
+ForgeNumber = Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER)]
 PersonId = Annotated[
     str,
     Field(min_length=1, max_length=160, pattern=rf"^(github|gitlab):{_HOST}/{_ID}$"),
@@ -106,9 +141,9 @@ class Machine(Closed):
 
 
 class Evidence(Closed):
-    forge: Literal["github", "gitlab"]
-    host: Annotated[str, Field(min_length=1, max_length=160, pattern=rf"^{_HOST}$")]
-    id: Annotated[int, Field(ge=1, le=MAX_SAFE_INTEGER)]
+    forge: Forge
+    host: Host
+    id: ForgeNumber
     endpoint: Annotated[
         str,
         Field(
@@ -156,14 +191,97 @@ class CatalogRead(_Request):
     payload: None
 
 
+# The merge of the pull request of a mandatory memory, read in the forge by who approves it.
+class MergeEvidence(Closed):
+    forge: Forge
+    host: Host
+    id: ForgeNumber
+    endpoint: Annotated[
+        str,
+        Field(
+            min_length=1,
+            max_length=1000,
+            pattern=(
+                rf"^(repos/{_NAME}/{_NAME}/pulls/{_ID}"
+                rf"|projects/{_NAME}(%2F{_NAME})+/merge_requests/{_ID})$"
+            ),
+        ),
+    ]
+    commit: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
+    merged_by: PersonId
+    sha256: Sha256
+
+
+class ListScope(Closed):
+    scope: Literal["team", "own"]
+
+
+class CitedRequest(Closed):
+    request_hash: Sha256
+
+
+class Approval(CitedRequest):
+    evidence: MergeEvidence | None
+
+
+class Refusal(CitedRequest):
+    reason: Annotated[str, Field(min_length=1, max_length=500), AfterValidator(_not_blank)]
+
+
+class NewProfile(Closed):
+    person_id: PersonId
+    profile: Literal["reader", "builder", "maintainer", "architect", "leadership"]
+
+
+class ReviewList(_Request):
+    operation: Literal["review.list"]
+    payload: ListScope
+
+
+class ReviewRead(_Request):
+    operation: Literal["review.read"]
+    payload: CitedRequest
+
+
+class ReviewApprove(_Request):
+    operation: Literal["review.approve"]
+    payload: Approval
+
+
+class ReviewRefuse(_Request):
+    operation: Literal["review.refuse"]
+    payload: Refusal
+
+
+class MemoryWrite(_Request):
+    operation: Literal["memory.write"]
+    # Only an object here, as in `memory.submit`.
+    payload: dict[str, Any]
+
+
+class ProfileChange(_Request):
+    operation: Literal["profile.change"]
+    payload: NewProfile
+
+
+AnyRequest = Union[
+    IdentityCheck,
+    MemorySubmit,
+    CatalogRead,
+    ReviewList,
+    ReviewRead,
+    ReviewApprove,
+    ReviewRefuse,
+    MemoryWrite,
+    ProfileChange,
+]
+
 MACHINE_ADAPTER: TypeAdapter[Any] = TypeAdapter(Machine)
 REGISTRATION_ADAPTER: TypeAdapter[Any] = TypeAdapter(Registration)
 REQUEST_ADAPTER: TypeAdapter[Any] = TypeAdapter(
-    Annotated[Union[IdentityCheck, MemorySubmit, CatalogRead], Field(discriminator="operation")]
+    Annotated[AnyRequest, Field(discriminator="operation")]
 )
-ADAPTER: TypeAdapter[Any] = TypeAdapter(
-    Union[Machine, Registration, IdentityCheck, MemorySubmit, CatalogRead]
-)
+ADAPTER: TypeAdapter[Any] = TypeAdapter(Union[Machine, Registration, AnyRequest])
 
 
 def identity_contract_schema() -> dict[str, Any]:
@@ -176,7 +294,9 @@ def identity_contract_schema() -> dict[str, Any]:
         {
             "$id": CONTRACT_ID,
             "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "x-semantic-validation": "team_identity.Machine and PersonId; RM-121 F3",
+            "x-semantic-validation": (
+                "team_identity.Machine and PersonId; RM-121 F3. Refusal.reason; RM-121 F5"
+            ),
         }
     )
     return dict(sorted(schema.items()))
@@ -199,6 +319,20 @@ def signed_text(document: dict[str, Any]) -> bytes:
 def request_hash(request: dict[str, Any]) -> str:
     """The digest of the request without `signature` and without the contract line."""
     return digest(_unsigned(request))
+
+
+def mandatory_document(request: dict[str, Any]) -> dict[str, Any]:
+    """The document of the pull request of a mandatory memory, from its `memory.submit`.
+
+    The evidence of the merge has its digest. Every orkastery user of the company reads it, so it
+    has no content, author, record id or `request_id`.
+    """
+    fields = ("tenant_id", "team_id", "title", "importance", "context", "layer_tags")
+    return {
+        "schema": MANDATORY_SCHEMA,
+        **{field: request["payload"][field] for field in fields},
+        "request_hash": request_hash(request),
+    }
 
 
 def signature_matches(document: dict[str, Any], public_key: str) -> bool:
