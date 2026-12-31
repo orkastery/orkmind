@@ -2,15 +2,22 @@
 
 O que só o banco prova: a forma dos pedidos guardados, quem lê pedido, decisão e chave por conexão
 direta, quem decide, grava memória e troca perfil por ela, a atualização de uma instância que ainda
-não tem a revisão, e as leituras e gravações que o serviço usa. O critério de saída, no fim deste
-arquivo, repete pelo comando `request` os casos de `tests/unit/test_team_review.py`.
+não tem a revisão, e as leituras e gravações que o serviço usa. Também as decisões ao mesmo tempo, a
+falha no meio da gravação e a memória aprovada nas ferramentas e no índice da F2. O critério de
+saída, no fim deste arquivo, repete pelo comando `request` os casos de
+`tests/unit/test_team_review.py`.
 """
 
 import copy
+import json
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from itertools import count, product
+from threading import Barrier
 
 import pytest
+from mcp.types import CallToolRequestParams
+from psycopg import OperationalError
 from psycopg.errors import CheckViolation, InsufficientPrivilege, UniqueViolation
 from psycopg.types.json import Jsonb
 
@@ -18,28 +25,47 @@ from orkmind.core.company_brain import digest
 from orkmind.core.team_identity import REQUEST_ADAPTER, request_hash
 from orkmind.core.team_identity_access import MAX_LISTED, Decision, RegisteredMachine
 from orkmind.core.team_memory import IMPORTANCES, PROFILES, RECORD_ADAPTER
+from orkmind.core.team_memory_access import list_team_records
+from orkmind.core.team_memory_index import index_entry_from_record
+from orkmind.mcp import server
 from orkmind.store.team_identity import PostgresRequestInstance
 from orkmind.store.team_memory import TeamMemoryStore
 from orkmind.store.team_memory_instance import PostgresTeamInstance, TeamOperations
+from orkmind.store.team_memory_organization import OrganizationOperations
 from tests.integration.team_memory_databases import disposable_databases
 from tests.integration.test_team_identity import (
     F2_TABLES,
     IDENTITY_TABLES,
     OTHER_TEAM,
     PERMISSION,
+    READER,
+    RECORD,
     ROW_SECURITY,
     Commands,
     IdentityDatabase,
+    PreviousDatabase,
     exists,
     insert,
     insert_machine,
     refused,
+    second_waits,
     visible,
     wait_until_blocked,
 )
+from tests.integration.test_team_identity import answer as answer_request
 from tests.unit import test_team_identity_service as service_cases
 from tests.unit import test_team_review as review_cases
-from tests.unit.test_team_identity_service import PERSON, TEAM_ID, TENANT, Sender, login_of
+from tests.unit.test_team_identity_machines import registration_of
+from tests.unit.test_team_identity_machines import signed as signed_machine
+from tests.unit.test_team_identity_service import (
+    PERSON,
+    TEAM_ID,
+    TENANT,
+    Sender,
+    login_of,
+    received,
+)
+from tests.unit.test_team_review import REVIEWERS
 
 pytestmark = pytest.mark.integration
 
@@ -124,9 +150,13 @@ class ReviewDatabase(IdentityDatabase):
 
 
 class OperationsWithoutReview(TeamOperations):
-    """O `declare` da versão que tem a F3 e a F4, e não tem a revisão."""
+    """O `declare` numa base nova e o cadastro da versão que tem a F3 e a F4, sem a revisão."""
 
     scripts = TeamOperations.scripts[:-1]
+
+    def _has_review(self):
+        """Essa versão não a procura, e não dá as permissões dela mesmo quando existe."""
+        return False
 
 
 class DatabaseWithoutReview(ReviewDatabase):
@@ -1436,6 +1466,605 @@ def test_instance_says_whether_it_has_the_review(earlier):
     assert [instance.has_review() for instance in instances] == [False, False]
     assert earlier.operations.declare() == "atualizado"
     assert [instance.has_review() for instance in instances] == [True, True]
+
+
+# Simultaneidade, falha no meio da gravação, leitura pela F2 e atualização, pelo serviço.
+DECIDED = "memory.review.already-decided"
+RECORD_EXISTS = "memory.review.record-exists"
+UNDECLARED = "memory.instance.undeclared"
+
+
+def approval_by(sender, number, request, evidence=None):
+    payload = {"request_hash": request_hash(request), "evidence": evidence}
+    return sender.check(request_id=request_id(number), operation="review.approve", payload=payload)
+
+
+def refusal_by(sender, number, request):
+    payload = {"request_hash": request_hash(request), "reason": "Repetida."}
+    return sender.check(request_id=request_id(number), operation="review.refuse", payload=payload)
+
+
+def write_by(sender, number, profile, **record):
+    record = {"id": f"memoria-{number}", **record}
+    return sender.submit(
+        record, {"profile": profile}, request_id=request_id(number), operation="memory.write"
+    )
+
+
+def asked_by(sender, operation, **payload):
+    return sender.check(operation=operation, payload=payload)
+
+
+def decisions_of(team):
+    """O estado e o pedido que decidiu, de cada pedido de memória decidido."""
+    rows = team.connection.execute("SELECT * FROM team_memory_decisions").fetchall()
+    return {
+        str(row["request_id"]): (row["status"], str(row["decision_request_id"])) for row in rows
+    }
+
+
+def records_of(team):
+    rows = team.connection.execute("SELECT id, record FROM team_memory_records").fetchall()
+    return {row["id"]: row["record"] for row in rows}
+
+
+def test_decisions_at_the_same_time(team):
+    """A segunda espera a primeira, e só vale se a primeira for desfeita."""
+    a, maintainer = team.senders["a"], team.senders["maintainer"]
+    architect, leadership = team.senders["architect"], team.senders["leadership"]
+    first, second = team.connect("architect"), team.connect("leadership")
+    same_login = {"architect": team.connect("architect"), "leadership": team.connect("leadership")}
+    # Nesse nível, a segunda não veria o que foi gravado enquanto ela esperava.
+    for connection in (second, *same_login.values()):
+        connection.execute("SET default_transaction_isolation = 'repeatable read'")
+    member = team.connect("a")
+    numbers = count(1)
+
+    def sent(sender=a, connection=member, profile="builder", **record):
+        number = next(numbers)
+        record = {"id": f"memoria-{number}", **record}
+        request = sender.submit(record, {"profile": profile}, request_id=request_id(number))
+        assert answer_request(connection, request) == received(request)
+        return request
+
+    # Duas pessoas decidem o mesmo pedido.
+    results = {approval_by: ("aprovado", "approved"), refusal_by: ("recusado", "refused")}
+    for decide, decide_later, undo in product(results, results, (False, True)):
+        request = sent()
+        documents = [
+            decide(architect, next(numbers), request),
+            decide_later(leadership, next(numbers), request),
+        ]
+        later = received(documents[1], results[decide_later][0]) if undo else DECIDED
+        assert second_waits(team, first, second, answer_request, documents, undo) == [
+            received(documents[0], results[decide][0]),
+            later,
+        ]
+        kept, lost = (documents[1], documents[0]) if undo else documents
+        status = results[decide_later if undo else decide][1]
+        assert decisions_of(team)[request["request_id"]] == (status, kept["request_id"])
+        assert exists(team.connection, kept["request_id"]) is True
+        assert exists(team.connection, lost["request_id"]) is False
+        assert (request["payload"]["id"] in records_of(team)) is (status == "approved")
+
+    # O mesmo pedido enviado duas vezes, nas quatro operações que gravam.
+    for undo in (False, True):
+        for name, repeated, result in (
+            ("architect", approval_by(architect, next(numbers), sent()), "aprovado"),
+            ("architect", refusal_by(architect, next(numbers), sent()), "recusado"),
+            ("architect", write_by(architect, next(numbers), "architect"), "gravado"),
+            (
+                "leadership",
+                leadership.check(
+                    request_id=request_id(next(numbers)),
+                    operation="profile.change",
+                    payload={"person_id": READER, "profile": "reader"},
+                ),
+                "atualizado",
+            ),
+        ):
+            before = len(decisions_of(team))
+            earlier = first if name == "architect" else team.connect(name)
+            assert second_waits(
+                team, earlier, same_login[name], answer_request, [repeated, repeated], undo
+            ) == [received(repeated, result), received(repeated, result if undo else "igual")]
+            assert exists(team.connection, repeated["request_id"]) is True
+            assert len(decisions_of(team)) == before + (name == "architect")
+
+    # A cópia espera na trava do `request_id`, antes da regra 15. Se esperasse só ao gravar, a
+    # primeira poderia terminar entre duas leituras dela, e a resposta seria a de pedido decidido.
+    repeated, copy_of_it = approval_by(architect, next(numbers), sent()), same_login["architect"]
+    with ThreadPoolExecutor(1) as pool:
+        with first.transaction():
+            assert answer_request(first, repeated) == received(repeated, "aprovado")
+            pending = pool.submit(answer_request, copy_of_it, repeated)
+            wait_until_blocked(team, copy_of_it)
+            query = "SELECT locktype FROM pg_locks WHERE pid = %s AND NOT granted"
+            pid = copy_of_it.info.backend_pid
+            assert team.connection.execute(query, (pid,)).fetchall() == [{"locktype": "advisory"}]
+        assert pending.result(timeout=30) == received(repeated, "igual")
+
+    # Duas memórias com o mesmo `id`: a segunda não entra, e o pedido dela continua em `pending`.
+    other = team.connect("maintainer")
+    for undo in (False, True):
+        for direct in (False, True):
+            taken = {"id": f"disputada-{undo}-{direct}"}
+            mine = sent(**taken)
+            if direct:
+                later = write_by(leadership, next(numbers), "leadership", **taken)
+                theirs, result = later, "gravado"
+            else:
+                theirs = sent(maintainer, other, "maintainer", **taken)
+                later, result = approval_by(leadership, next(numbers), theirs), "aprovado"
+            documents = [approval_by(architect, next(numbers), mine), later]
+            assert second_waits(team, first, second, answer_request, documents, undo) == [
+                received(documents[0], "aprovado"),
+                received(later, result) if undo else RECORD_EXISTS,
+            ]
+            winner, loser = (theirs, mine) if undo else (mine, theirs)
+            assert records_of(team)[taken["id"]] == winner["payload"]
+            assert winner["request_id"] in decisions_of(team)
+            assert loser["request_id"] not in decisions_of(team)
+
+    # Muitas ao mesmo tempo: aprovações diferentes do mesmo pedido, e a mesma repetida.
+    connections = [team.connect("architect") for _ in range(6)]
+    for same in (False, True):
+        request = sent()
+        documents = [approval_by(architect, next(numbers), request) for _ in connections]
+        if same:
+            documents = documents[:1] * len(connections)
+        together = Barrier(len(connections))
+
+        def decide_together(connection, document, together=together):
+            together.wait(timeout=20)
+            try:
+                return answer_request(connection, document)["result"]
+            except ValueError as refusal:
+                return str(refusal)
+
+        with ThreadPoolExecutor(len(connections)) as pool:
+            answers = sorted(pool.map(decide_together, connections, documents))
+        assert answers == sorted(["aprovado", *["igual" if same else DECIDED] * 5])
+        assert records_of(team)[request["payload"]["id"]] == request["payload"]
+
+
+def test_decision_and_memory_are_stored_together(team, databases, monkeypatch):
+    """O banco falha em cada gravação, no fim da transação e com a conexão derrubada."""
+    commands = Commands(databases, monkeypatch, team.name, team.logins)
+    execute = team.connection.execute
+    a, architect = team.senders["a"], team.senders["architect"]
+    execute(
+        "CREATE FUNCTION fail() RETURNS trigger LANGUAGE plpgsql"
+        " AS $$ BEGIN RAISE EXCEPTION 'fail'; END $$"
+    )
+    waiting = {}
+    for number, importance in enumerate(("important", "mandatory", "low", "medium"), 1):
+        request = a.submit(
+            {"id": f"memoria-{number}", "importance": importance}, request_id=request_id(number)
+        )
+        assert commands.request("a", request) == received(request)
+        waiting[importance] = request
+    mandatory = waiting["mandatory"]
+    evidence = review_cases.merge_of(mandatory)
+    all_tables = ("team_memory_requests", "team_memory_decisions", "team_memory_records")
+    for sent, result, tables, record_id in (
+        (approval_by(architect, 11, waiting["important"]), "aprovado", all_tables, "memoria-1"),
+        (approval_by(architect, 12, mandatory, evidence), "aprovado", all_tables, "memoria-2"),
+        (write_by(architect, 13, "architect"), "gravado", all_tables, "memoria-13"),
+        (refusal_by(architect, 14, waiting["low"]), "recusado", all_tables[:2], "memoria-3"),
+    ):
+        before = team.rows(REVIEW_TABLES)
+        at_the_end = "AFTER INSERT ON {} DEFERRABLE INITIALLY DEFERRED"
+        for kind, moment in (
+            *(("TRIGGER", f"BEFORE INSERT ON {table}") for table in tables),
+            ("CONSTRAINT TRIGGER", at_the_end.format(tables[-1])),
+        ):
+            execute(f"CREATE {kind} fail {moment} FOR EACH ROW EXECUTE FUNCTION fail()")
+            assert commands.request("architect", sent) == "memory.instance.unavailable"
+            assert team.rows(REVIEW_TABLES) == before
+            for table in tables:
+                execute(f"DROP TRIGGER IF EXISTS fail ON {table}")
+        # A recusa não ocupou o `request_id`, e as linhas são todas da mesma transação.
+        assert commands.request("architect", sent) == received(sent, result)
+        written = execute(
+            "SELECT xmin::text AS written FROM team_memory_requests WHERE request_id = %(by)s"
+            " UNION ALL SELECT xmin::text FROM team_memory_decisions"
+            " WHERE decision_request_id = %(by)s"
+            " UNION ALL SELECT xmin::text FROM team_memory_records WHERE id = %(record)s",
+            {"by": sent["request_id"], "record": record_id},
+        ).fetchall()
+        assert len(written) == len(tables)
+        assert len({row["written"] for row in written}) == 1
+
+    # Parada antes de gravar a memória, com o pedido e a decisão já gravados na transação dela.
+    request = waiting["medium"]
+    approval = approval_by(architect, 15, request)
+    execute(
+        "CREATE FUNCTION pause() RETURNS trigger LANGUAGE plpgsql"
+        " AS $$ BEGIN PERFORM pg_advisory_xact_lock_shared(5); RETURN NEW; END $$"
+    )
+    execute(
+        "CREATE TRIGGER pause BEFORE INSERT ON team_memory_records"
+        " FOR EACH ROW EXECUTE FUNCTION pause()"
+    )
+    reviewer = team.connect("leadership")
+    reading = asked_by(
+        team.senders["leadership"], "review.read", request_hash=request_hash(request)
+    )
+
+    def seen():
+        """O estado do pedido e se a memória dele é lida, por outra pessoa."""
+        _, records = list_team_records(PostgresTeamInstance(reviewer), TENANT, TEAM_ID)
+        found = request["payload"] in records
+        return answer_request(reviewer, reading)["status"], found
+
+    before = team.rows(REVIEW_TABLES)
+    for killed in (True, False):
+        connection = team.connect("architect")
+        with ThreadPoolExecutor(1) as pool:
+            execute("SELECT pg_advisory_lock(5)")
+            try:
+                pending = pool.submit(answer_request, connection, approval)
+                wait_until_blocked(team, connection)
+                assert seen() == ("pending", False)
+                if killed:
+                    databases.admin(f"SELECT pg_terminate_backend({connection.info.backend_pid})")
+                    with pytest.raises(OperationalError):
+                        pending.result(timeout=30)
+            finally:
+                execute("SELECT pg_advisory_unlock(5)")
+            if killed:
+                assert team.rows(REVIEW_TABLES) == before
+                assert seen() == ("pending", False)
+            else:
+                assert pending.result(timeout=30) == received(approval, "aprovado")
+    assert seen() == ("approved", True)
+
+
+@pytest.mark.asyncio
+async def test_approved_memory_is_read_and_published(team, databases, monkeypatch):
+    """Do pedido às ferramentas da F2 e ao índice da Organização, pelos comandos."""
+    commands = Commands(
+        databases, monkeypatch, team.name, {**team.logins, "operator": team.operator}
+    )
+    logins = {name: databases.login(f"org_{name}") for name in ("operator", "reader", "publisher")}
+    organization = databases.database("organization", logins["operator"])
+    stored = databases.connect(organization, logins["operator"])
+    operations = OrganizationOperations(stored, TENANT)
+    assert operations.declare() == "criado"
+    assert operations.add_reader(logins["reader"], "leitor-da-organizacao") == "criado"
+    assert operations.add_publisher(logins["publisher"], TEAM_ID) == "criado"
+
+    def organization_as(name):
+        conninfo = databases.conninfo(organization, logins[name])
+        monkeypatch.setenv("ORKMIND_ORGANIZATION_DATABASE_URL", conninfo)
+
+    async def tool(name, **arguments):
+        params = CallToolRequestParams(name=f"orkmind_team_memory_{name}", arguments=arguments)
+        result = await server._call_tool_handler(None, params)
+        [content] = result.content
+        return content.text if result.is_error else json.loads(content.text)
+
+    async def assert_read(records):
+        """Todo membro do time lê estas memórias, e ninguém de fora."""
+        records = {record["id"]: record for record in records}
+        for name in ("a", "reader", "maintainer", "architect", "leadership", "b"):
+            conninfo = databases.conninfo(team.name, team.logins[name])
+            monkeypatch.setenv("ORKMIND_TEAM_DATABASE_URL", conninfo)
+            listed = await tool("list", team_id=TEAM_ID)
+            found = {
+                record_id: await tool("get", team_id=TEAM_ID, id=record_id)
+                for record_id in every_id
+            }
+            if name == "b":
+                assert {listed, *found.values()} == {"memory.access.forbidden"}
+                continue
+            assert len(listed["records"]) == len(records)
+            assert {record["id"]: record for record in listed["records"]} == records
+            assert found == {
+                record_id: records.get(record_id, "memory.record.not-found")
+                for record_id in every_id
+            }
+
+    async def assert_published(records, **changed):
+        organization_as("publisher")
+        counts = {"created": 0, "updated": 0, "removed": 0, "kept": 0, **changed}
+        assert commands.run("operator", "publish", "--team", TEAM_ID) == counts
+        organization_as("reader")
+        [group] = (await tool("index"))["teams"]
+        entries = {entry["id"]: entry for entry in group["entries"]}
+        assert len(group["entries"]) == len(records)
+        assert entries == {record["id"]: index_entry_from_record(record) for record in records}
+
+    # Um pedido por importância para aprovar, um para recusar e um que fica à espera.
+    names = (*IMPORTANCES, "recusada", "pendente")
+    sent = {}
+    for number, name in enumerate(names, 1):
+        record = {
+            "id": f"memoria-{name}",
+            "importance": name if name in IMPORTANCES else "important",
+            "content": f"Conteúdo da memória {name}.",
+        }
+        sent[name] = team.senders["a"].submit(record, request_id=request_id(number))
+        assert commands.request("a", sent[name]) == received(sent[name])
+    direct = write_by(
+        team.senders["leadership"], 30, "leadership", content="Conteúdo da memória direta."
+    )
+    every_id = [RECORD["id"], *(request["payload"]["id"] for request in (*sent.values(), direct))]
+    # Antes das decisões, só a memória que já valia.
+    await assert_read([RECORD])
+    await assert_published([RECORD], created=1)
+
+    architect = team.senders["architect"]
+    for number, importance in enumerate(IMPORTANCES, 11):
+        request = sent[importance]
+        evidence = review_cases.merge_of(request) if importance == "mandatory" else None
+        approval = approval_by(architect, number, request, evidence)
+        assert commands.request("architect", approval) == received(approval, "aprovado")
+    refusal = refusal_by(architect, 20, sent["recusada"])
+    assert commands.request("architect", refusal) == received(refusal, "recusado")
+    assert commands.request("leadership", direct) == received(direct, "gravado")
+
+    approved = [sent[importance]["payload"] for importance in IMPORTANCES]
+    records = [RECORD, *approved, direct["payload"]]
+    await assert_read(records)
+    await assert_published(records, created=5, kept=1)
+    await assert_published(records, kept=6)
+    # A Organização não recebe conteúdo, autor nem o que não foi aprovado.
+    index = json.dumps(
+        [
+            stored.execute(f"SELECT * FROM {table}").fetchall()
+            for table in ("team_memory_index", "team_memory_index_catalog")
+        ],
+        default=str,
+        ensure_ascii=False,
+    )
+    assert all(record["id"] in index for record in records)
+    for absent in ("Conteúdo da memória", RECORD["content"], PERSON, "recusada", "pendente"):
+        assert absent not in index
+
+
+class DatabaseOfTheF2(ReviewDatabase, PreviousDatabase):
+    """As mesmas pessoas numa base como a 0.6.0 a deixa, sem máquinas nem pedidos."""
+
+
+@pytest.mark.parametrize(
+    "version", [DatabaseOfTheF2, DatabaseWithoutReview], ids=["0.6.0", "main with the F4"]
+)
+def test_declared_instances_receive_the_review(databases, monkeypatch, version):
+    earlier = version(databases)
+    has_requests = version is DatabaseWithoutReview
+    commands = Commands(
+        databases, monkeypatch, earlier.name, {**earlier.logins, "operator": earlier.operator}
+    )
+    a, architect = earlier.senders["a"], earlier.senders["architect"]
+    leadership = earlier.senders["leadership"]
+    sent = {
+        importance: a.submit(
+            {"id": f"memoria-{importance}", "importance": importance},
+            request_id=request_id(number),
+        )
+        for number, importance in enumerate(IMPORTANCES, 1)
+    }
+
+    def receive():
+        for request in sent.values():
+            assert commands.request("a", request) == received(request)
+
+    def read_by(name):
+        reading = PostgresTeamInstance(earlier.connect(name))
+        _, records = list_team_records(reading, TENANT, TEAM_ID)
+        return {record["id"]: record for record in records}
+
+    # Antes: a versão com a F4 recebe pedidos, a 0.6.0 não, e nenhuma das duas tem a revisão.
+    mandatory = sent["mandatory"]
+    decisions = {
+        "low": approval_by(architect, 11, sent["low"]),
+        "medium": approval_by(leadership, 12, sent["medium"]),
+        "important": refusal_by(architect, 13, sent["important"]),
+        "mandatory": approval_by(leadership, 14, mandatory, review_cases.merge_of(mandatory)),
+    }
+    listing = asked_by(architect, "review.list", scope="team")
+    reading = asked_by(architect, "review.read", request_hash=request_hash(mandatory))
+    direct = write_by(architect, 15, "architect")
+    change = leadership.check(
+        request_id=request_id(16),
+        operation="profile.change",
+        payload={"person_id": PERSON, "profile": "maintainer"},
+    )
+    if has_requests:
+        receive()
+    else:
+        assert commands.request("a", sent["low"]) == UNDECLARED
+    for name, request in (
+        *(("architect", asked) for asked in (listing, reading, direct)),
+        ("architect", decisions["low"]),
+        ("architect", decisions["important"]),
+        ("leadership", change),
+    ):
+        assert commands.request(name, request) == UNDECLARED
+    tables = (*F2_TABLES, *IDENTITY_TABLES) if has_requests else F2_TABLES
+    before = earlier.rows(tables)
+    assert read_by("reader") == {RECORD["id"]: RECORD}
+
+    assert commands.operate("declare", "--instance", "team") == "atualizado"
+    assert commands.operate("declare", "--instance", "team") == "igual"
+    assert earlier.rows(tables) == before
+    assert decisions_of(earlier) == {}
+    assert read_by("reader") == {RECORD["id"]: RECORD}
+
+    if not has_requests:
+        # A pessoa e o vínculo continuam valendo. Falta só a máquina, que a 0.6.0 não tinha.
+        assert commands.request("a", sent["low"]) == "memory.identity.machine-unknown"
+        for sender in earlier.senders.values():
+            registration = registration_of(signed_machine(sender))
+            assert commands.operate("add-machine", document=registration) == "criado"
+        receive()
+    received_before = earlier.rows(("team_memory_requests",))[0]
+
+    # Os pedidos estão à espera, na ordem em que chegaram, e são decididos.
+    listed = commands.request("architect", listing)
+    assert (listed["result"], listed["total"]) == ("listado", len(sent))
+    assert [(item["request_hash"], item["status"]) for item in listed["items"]] == [
+        (request_hash(request), "pending") for request in sent.values()
+    ]
+    for importance, by in decisions.items():
+        name = "architect" if by["person_id"] == ARCHITECT else "leadership"
+        result = "recusado" if importance == "important" else "aprovado"
+        assert commands.request(name, by) == received(by, result)
+    assert commands.request("architect", reading)["status"] == "approved"
+    assert commands.request("architect", direct) == received(direct, "gravado")
+    assert commands.request("leadership", change) == received(change, "atualizado")
+
+    kept = [sent[importance]["payload"] for importance in ("low", "medium", "mandatory")]
+    expected = {record["id"]: record for record in (RECORD, *kept, direct["payload"])}
+    for name in ("a", "reader", "maintainer", "architect", "leadership"):
+        assert read_by(name) == expected
+    assert decisions_of(earlier) == {
+        **{
+            sent[importance]["request_id"]: (
+                "refused" if importance == "important" else "approved",
+                by["request_id"],
+            )
+            for importance, by in decisions.items()
+        },
+        direct["request_id"]: ("approved", direct["request_id"]),
+    }
+    # O pedido decidido fica como chegou, com a mesma data.
+    [requests] = earlier.rows(("team_memory_requests",))
+    assert [row for row in requests if row in received_before] == received_before
+
+
+def test_repeated_hash_does_not_divert_the_decision(team):
+    """D5: a linha falsa é gravada por outro membro, pela conexão dele."""
+    a, maintainer = team.senders["a"], team.senders["maintainer"]
+    architect, leadership = team.senders["architect"], team.senders["leadership"]
+    connections = {name: team.connect(name) for name in ("a", "maintainer", *REVIEWERS)}
+    numbers = count(1)
+
+    def send(name, request):
+        return answer_request(connections[name], request)
+
+    def assert_unchanged(reason, name, request):
+        before = team.rows(REVIEW_TABLES)
+        refused(reason, send, name, request)
+        assert team.rows(REVIEW_TABLES) == before
+
+    for (decide, result, status), order in product(
+        ((approval_by, "aprovado", "approved"), (refusal_by, "recusado", "refused")),
+        ("before", "refused before", "after"),
+    ):
+        number = next(numbers)
+        true = a.submit({"id": f"verdadeira-{number}"}, request_id=request_id(number))
+        wanted = request_hash(true)
+        number = next(numbers)
+        false = maintainer.submit(
+            {"id": f"falsa-{number}"}, {"profile": "maintainer"}, request_id=request_id(number)
+        )
+        reading = asked_by(architect, "review.read", request_hash=wanted)
+        if order == "after":
+            assert send("a", true) == received(true)
+        assert insert(connections["maintainer"], false, request_hash=wanted) == 1
+        if order != "after":
+            # Sozinha, a falsa é a que se lê, e ela não é aprovada.
+            assert send("architect", reading)["request"] == false
+            approval = approval_by(architect, next(numbers), true)
+            assert_unchanged("memory.review.request-invalid", "architect", approval)
+            if order == "refused before":
+                refusal = refusal_by(architect, next(numbers), true)
+                assert send("architect", refusal) == received(refusal, "recusado")
+            # Ela também não impede o envio do pedido verdadeiro.
+            assert send("a", true) == received(true)
+        of_the_false = decisions_of(team).get(false["request_id"])
+        assert (of_the_false is not None) is (order == "refused before")
+
+        # Quem revisa e o autor leem o verdadeiro, e é ele que a decisão atinge.
+        own = asked_by(a, "review.read", request_hash=wanted)
+        for name, document in (("architect", reading), ("a", own)):
+            answer_read = send(name, document)
+            assert (answer_read["request"], answer_read["status"]) == (true, "pending")
+        by = decide(leadership, next(numbers), true)
+        assert send("leadership", by) == received(by, result)
+        decisions = decisions_of(team)
+        assert decisions[true["request_id"]] == (status, by["request_id"])
+        assert decisions.get(false["request_id"]) == of_the_false
+        records = records_of(team)
+        assert records.get(true["payload"]["id"]) == (
+            true["payload"] if status == "approved" else None
+        )
+        assert false["payload"]["id"] not in records
+        # A próxima decisão com esse hash continua sendo sobre o verdadeiro.
+        for again in (approval_by, refusal_by):
+            assert_unchanged(DECIDED, "architect", again(architect, next(numbers), true))
+
+
+@pytest.mark.parametrize("version", ["0.6.0", "main with the F4"])
+def test_member_included_by_the_previous_version_keeps_reading(team, version):
+    """Um Arquiteto cadastrado, depois do `declare`, por quem ainda usa a versão anterior."""
+    login, sender = team.logins["unknown"], Sender(OTHER_NAME)
+    if version == "0.6.0":
+        team.connection.execute(
+            "INSERT INTO team_memory_people (person_id, login) VALUES (%s, %s)", (OTHER_NAME, login)
+        )
+        team.connection.execute(
+            "INSERT INTO team_memory_members (person_id, team_id, profile)"
+            " VALUES (%s, %s, 'architect')",
+            (OTHER_NAME, TEAM_ID),
+        )
+        team.connection.execute(f'GRANT USAGE ON SCHEMA public TO "{login}"')
+        team.connection.execute(f'GRANT SELECT ON {", ".join(F2_TABLES)} TO "{login}"')
+    else:
+        previous = OperationsWithoutReview(team.connection, TENANT)
+        assert previous.add_person(login, OTHER_NAME) == "criado"
+        assert previous.add_member(OTHER_NAME, TEAM_ID, "architect") == "criado"
+    team.put_machine(sender.machine)
+    connection = team.connect("unknown")
+    waiting = team.senders["a"].submit({"id": "memoria-1"}, request_id=request_id(1))
+    assert answer_request(team.connect("a"), waiting) == received(waiting)
+
+    def assert_reads(*records):
+        reading = PostgresTeamInstance(connection)
+        _, found = list_team_records(reading, TENANT, TEAM_ID)
+        assert sorted(found, key=lambda r: r["id"]) == sorted(records, key=lambda r: r["id"])
+        assert visible(connection, "team_memory_records", "id") == sorted(r["id"] for r in records)
+
+    own = sender.submit({"id": "memoria-2"}, {"profile": "architect"}, request_id=request_id(2))
+    listing = asked_by(sender, "review.list", scope="team")
+    reading = asked_by(sender, "review.read", request_hash=request_hash(waiting))
+    approval = approval_by(sender, 3, waiting)
+    direct = write_by(sender, 4, "architect")
+
+    # Tudo o que a versão anterior dá continua valendo.
+    assert_reads(RECORD)
+    before_review = [listing, reading, approval, direct]
+    if version == "0.6.0":
+        before_review.append(own)
+    else:
+        assert answer_request(connection, own) == received(own)
+        assert answer_request(connection, own) == received(own, "igual")
+        # As regras novas já valem para as tabelas que essa pessoa lê.
+        ids = [request_id(1), request_id(2)]
+        assert visible(connection, "team_memory_requests", "request_id") == ids
+        machines = sorted(s.machine["machine_id"] for s in (team.senders["a"], sender))
+        assert visible(connection, "team_memory_machines", "machine_id") == machines
+    # A revisão pede um novo cadastro, e a recusa manda tentar de novo.
+    before = team.rows(REVIEW_TABLES)
+    for request in before_review:
+        refused("memory.access.forbidden", answer_request, connection, request)
+    assert team.rows(REVIEW_TABLES) == before
+
+    assert team.operations.add_person(login, OTHER_NAME) == "igual"
+    assert_reads(RECORD)
+    result = "recebido" if version == "0.6.0" else "igual"
+    assert answer_request(connection, own) == received(own, result)
+    listed = answer_request(connection, listing)
+    assert [item["request_hash"] for item in listed["items"]] == [
+        request_hash(request) for request in (waiting, own)
+    ]
+    assert answer_request(connection, reading)["request"] == waiting
+    assert answer_request(connection, approval) == received(approval, "aprovado")
+    assert answer_request(connection, direct) == received(direct, "gravado")
+    assert_reads(RECORD, waiting["payload"], direct["payload"])
 
 
 # O critério de saída da F5, com os casos em memória repetidos pelo comando `request`.
