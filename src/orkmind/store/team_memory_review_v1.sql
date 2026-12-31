@@ -17,6 +17,18 @@ CREATE FUNCTION team_memory_is_text(value jsonb, longest integer) RETURNS boolea
     LANGUAGE sql IMMUTABLE
     RETURN jsonb_typeof(value) = 'string' AND char_length(value #>> '{}') BETWEEN 1 AND longest;
 
+-- The reason of a refusal, which cannot have only spaces. The list is the whole set that str.strip()
+-- of Python removes, the rule of the service: btrim alone removes only U+0020, and what a regular
+-- expression takes as a space depends on the locale of the database.
+CREATE FUNCTION team_memory_is_reason(reason text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    RETURN char_length(reason) BETWEEN 1 AND 500 AND btrim(
+        reason,
+        E'\u0009\u000A\u000B\u000C\u000D\u001C\u001D\u001E\u001F\u0020\u0085\u00A0\u1680'
+        '\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A'
+        '\u2028\u2029\u202F\u205F\u3000'
+    ) <> '';
+
 CREATE FUNCTION team_memory_is_identifier(value jsonb) RETURNS boolean
     LANGUAGE sql IMMUTABLE
     RETURN jsonb_typeof(value) = 'string'
@@ -94,7 +106,8 @@ CREATE FUNCTION team_memory_is_payload(operation text, payload jsonb) RETURNS bo
         WHEN 'review.refuse' THEN
             team_memory_is_closed(payload, '{request_hash,reason}')
             AND payload ->> 'request_hash' ~ '^[0-9a-f]{64}$'
-            AND team_memory_is_text(payload -> 'reason', 500)
+            AND jsonb_typeof(payload -> 'reason') = 'string'
+            AND team_memory_is_reason(payload ->> 'reason')
         WHEN 'profile.change' THEN
             team_memory_is_closed(payload, '{person_id,profile}')
             AND team_memory_is_identifier(payload -> 'person_id')
@@ -143,7 +156,7 @@ CREATE TABLE team_memory_decisions (
     decision_request_id uuid        NOT NULL UNIQUE REFERENCES team_memory_requests (request_id),
     status              text        NOT NULL CHECK (status IN ('approved','refused')),
     person_id           text        NOT NULL,
-    reason              text        CHECK (char_length(reason) BETWEEN 1 AND 500),
+    reason              text        CHECK (team_memory_is_reason(reason)),
     evidence            jsonb,
     decided_at          timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT team_memory_decisions_reason CHECK ((status = 'refused') = (reason IS NOT NULL)),

@@ -10,6 +10,7 @@ saída, no fim deste arquivo, repete pelo comando `request` os casos de
 
 import copy
 import json
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from itertools import count, product
@@ -572,6 +573,53 @@ def test_stored_decisions_have_the_form_of_the_contract(team):
     for decided, by in ((first, third), (third, second)):
         with pytest.raises(UniqueViolation):
             team.decide(decided, by, "architect")
+
+
+def test_direct_connection_refuses_a_reason_with_only_spaces(team):
+    """Os espaços são os que o `str.strip()` do Python remove, a regra de `Refusal`."""
+    sender, member = team.senders["architect"], team.connect("architect")
+    number = iter(range(1, 1000))
+    spaces = [char for char in map(chr, range(1, sys.maxunicode + 1)) if not char.strip()]
+
+    def refusal(reason):
+        return sender.submit(
+            request_id=request_id(next(number)),
+            operation="review.refuse",
+            payload={"request_hash": HASH, "reason": reason},
+        )
+
+    # Espaço em volta do texto entra, e também o que parece espaço e o Python não remove.
+    for reason in (" a ", "\u2003a\n", "\u200b", "\ufeff"):
+        request = refusal(reason)
+        assert conforms(REQUEST_ADAPTER, request), ascii(reason)
+        assert insert(member, request) == 1
+
+    decided = team.store("a", next(number))
+    by = team.store(
+        "architect",
+        next(number),
+        "review.refuse",
+        payload={"request_hash": HASH, "reason": "a"},
+    )
+    before = team.rows(REVIEW_TABLES)
+    for reason in (*spaces, "   ", " \t\n ", "\u00a0\u2003", " " * 500, "".join(spaces)):
+        request = refusal(reason)
+        assert not conforms(REQUEST_ADAPTER, request), ascii(reason)
+        # Quem opera a base também não passa da restrição, nem na tabela de decisões.
+        for connection in (member, team.connection):
+            with pytest.raises(CheckViolation, match="team_memory_requests_document"):
+                insert(connection, request)
+        with pytest.raises(CheckViolation, match="team_memory_decisions_reason_check"):
+            team.decide(decided, by, "architect", reason=reason)
+    assert team.rows(REVIEW_TABLES) == before
+
+    # O conjunto do banco é o do Python, caractere por caractere. Substitutos não são texto.
+    refused_by_the_function = team.connection.execute(
+        "SELECT chr(n) AS char FROM (SELECT generate_series(1, 55295) AS n"
+        " UNION ALL SELECT generate_series(57344, 1114111)) AS points"
+        " WHERE NOT team_memory_is_reason(chr(n)) ORDER BY n"
+    ).fetchall()
+    assert [row["char"] for row in refused_by_the_function] == spaces
 
 
 def test_declare_changes_nothing_when_a_stored_request_is_malformed(
