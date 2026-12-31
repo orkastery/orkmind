@@ -32,6 +32,7 @@ _IDENTITY_SCRIPT = "team_memory_identity_v1.sql"
 _IDENTITY_TABLES = ("team_memory_machines", "team_memory_requests")
 _REVIEW_SCRIPT = "team_memory_review_v1.sql"
 _REVIEW_TABLE = "team_memory_decisions"
+_LIST_SCRIPT = "team_memory_list_v1.sql"
 _SENT_COLUMNS = (
     "request_id",
     "tenant_id",
@@ -304,12 +305,13 @@ class TeamOperations(InstanceOperations):
         "team_memory_team_v1.sql",
         _IDENTITY_SCRIPT,
         _REVIEW_SCRIPT,
+        _LIST_SCRIPT,
     )
     tenant_tables = ("team_memory_catalog", "team_memory_records")
     tables = (*_CONTROL_TABLES, *tenant_tables)
 
     def _update_declared(self) -> bool:
-        """Add the machines, the requests and the review that the instance does not have yet.
+        """Add the machines, the requests, the review and the reading that are still missing.
 
         The people already registered receive what `add_person` gives now. A stored request outside
         the form of the contract makes the review fail, and the transaction undoes everything.
@@ -319,6 +321,7 @@ class TeamOperations(InstanceOperations):
             for script, present in (
                 (_IDENTITY_SCRIPT, self._has_identity()),
                 (_REVIEW_SCRIPT, self._has_review()),
+                (_LIST_SCRIPT, self._has_list()),
             )
             if not present
         ]
@@ -346,6 +349,13 @@ class TeamOperations(InstanceOperations):
 
     def _has_review(self) -> bool:
         return self._has_table(_REVIEW_TABLE)
+
+    def _has_list(self) -> bool:
+        """The reading has no table of its own. Looking up a function needs no permission."""
+        found = self._one(
+            "SELECT 1 WHERE to_regprocedure('team_memory_lists_request(uuid)') IS NOT NULL"
+        )
+        return found is not None
 
     def _has_table(self, table: str) -> bool:
         found = self._one(
