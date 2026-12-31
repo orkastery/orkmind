@@ -1,4 +1,4 @@
-"""Team identity access (RM-121 F3 and F4 of orkastery): signed requests and their machines.
+"""Team identity access (RM-121 F3 to F5 of orkastery): signed requests and their machines.
 
 The same rules serve the PostgreSQL instance and the in-memory one used by the tests. The person
 comes from the login of the connection and has to be the one of the request. A request that is
@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -25,6 +26,8 @@ from orkmind.core.team_memory_access import TEAM, DeclaredInstance, require_inst
 OPERATION_SCHEMA = "orkmind.team-memory-operation/v1"
 # The whole line of the answer of `catalog.read`, with its line break, as it is written.
 MAX_ANSWER_BYTES = 1_048_576
+# How many requests `review.list` shows. Its total also counts the others.
+MAX_LISTED = 50
 _MACHINE_ID: TypeAdapter[str] = TypeAdapter(MachineId)
 # How the endpoint of a comment starts in each forge.
 _ENDPOINT_ROOT = {"github": "repos/", "gitlab": "projects/"}
@@ -73,6 +76,81 @@ class RequestInstance(DeclaredInstance, Protocol):
 
     def store_request(self, request: dict[str, Any], request_hash: str) -> bool:
         """Store the whole signed request. False, writing nothing, when the id already exists."""
+
+
+@dataclass(frozen=True)
+class MemoryRequest:
+    """A stored memory request, with the dates, the status and the decision as they are answered."""
+
+    request_hash: str
+    received_at: str
+    status: str
+    request: dict[str, Any]
+    decision: dict[str, Any] | None
+
+
+@dataclass(frozen=True)
+class Decision:
+    """What a signed request decides about a memory request. In `memory.write` they are the same."""
+
+    request_id: str
+    decision_request_id: str
+    status: str
+    person_id: str
+    reason: str | None = None
+    evidence: dict[str, Any] | None = None
+
+
+class ReviewInstance(RequestInstance, Protocol):
+    """A Team instance that also has the review, seen through the connection of who sends.
+
+    `profile` is the one the service is deciding with. When the person no longer has it in the
+    team, the two reads raise `memory.access.forbidden`: what they find depends on it.
+    """
+
+    def has_review(self) -> bool:
+        """Whether `declare` already gave the review to this instance."""
+
+    def review_transaction(self, request_id: str) -> AbstractContextManager[None]:
+        """Everything a request reads and writes, or nothing when a refusal leaves the block.
+
+        Two requests with the same id run one after the other.
+        """
+
+    def list_memory_requests(
+        self, person_id: str, team_id: str, profile: str, scope: str
+    ) -> tuple[int, list[MemoryRequest]]:
+        """How many memory requests of the team are in the scope, and the first `MAX_LISTED`.
+
+        `team` has the pending ones, oldest first. `own` has the ones of the person, newest first.
+        The same date is decided by the `request_id`, in the same direction. Total and requests
+        are of the same moment. The requests come without `payload.content`.
+        """
+
+    def find_memory_requests(
+        self, person_id: str, team_id: str, profile: str, request_hash: str
+    ) -> list[MemoryRequest]:
+        """The memory requests of the team stored with this hash, oldest first.
+
+        More than one only when someone stored a false hash without the service: at most one has
+        the hash when it is calculated again.
+        """
+
+    def store_decision(self, decision: Decision) -> bool:
+        """False, writing nothing, when the memory request was already decided."""
+
+    def record_exists(self, record_id: str) -> bool:
+        """Whether the instance has a memory with this id, also one of another team."""
+
+    def store_record(self, record: dict[str, Any]) -> bool:
+        """Store the record of an approved request. False, writing nothing, when the id exists."""
+
+    def change_profile(self, team_id: str, person_id: str, profile: str) -> bool:
+        """Change the profile of an active membership, and nothing else of it.
+
+        False, writing nothing, when the active person has none in the team, or when who sends is
+        no longer Leadership of it.
+        """
 
 
 def _already_received(instance: RequestInstance, request: dict[str, Any], sent_hash: str) -> bool:

@@ -1,10 +1,11 @@
 """RM-121 F5 (orkastery): a revisão das memórias do time com PostgreSQL.
 
 O que só o banco prova: a forma dos pedidos guardados, quem lê pedido, decisão e chave por conexão
-direta, quem decide, grava memória e troca perfil por ela, e a atualização de uma instância que
-ainda não tem a revisão.
+direta, quem decide, grava memória e troca perfil por ela, a atualização de uma instância que ainda
+não tem a revisão, e as leituras e gravações que o serviço usa.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
 import pytest
@@ -13,7 +14,9 @@ from psycopg.types.json import Jsonb
 
 from orkmind.core.company_brain import digest
 from orkmind.core.team_identity import REQUEST_ADAPTER, request_hash
+from orkmind.core.team_identity_access import MAX_LISTED, Decision, RegisteredMachine
 from orkmind.core.team_memory import IMPORTANCES, PROFILES, RECORD_ADAPTER
+from orkmind.store.team_identity import PostgresRequestInstance
 from orkmind.store.team_memory_instance import TeamOperations
 from tests.integration.team_memory_databases import disposable_databases
 from tests.integration.test_team_identity import (
@@ -26,7 +29,9 @@ from tests.integration.test_team_identity import (
     IdentityDatabase,
     exists,
     insert,
+    refused,
     visible,
+    wait_until_blocked,
 )
 from tests.unit.test_team_identity_service import PERSON, TEAM_ID, TENANT, Sender
 
@@ -1189,3 +1194,239 @@ def test_profile_function_ignores_a_deactivated_person(team):
     assert memberships_of(team)[PERSON, TEAM_ID] == ("builder", True)
     assert change_profile(leadership, PERSON, "maintainer") is True
     assert memberships_of(team)[PERSON, TEAM_ID] == ("maintainer", True)
+
+
+def test_list_order_and_total(team):
+    """Datas iguais seguem o `request_id`, e `total` e itens são sempre do mesmo momento."""
+    architect = PostgresRequestInstance(team.connect("architect"))
+    author = PostgresRequestInstance(team.connect("a"))
+
+    def store(number, day, name="a", **changes):
+        request = team.senders[name].submit(request_id=request_id(number), **changes)
+        date = f"2026-12-{day:02d}T12:00:00.{number:06d}Z" if day != 20 else "2026-12-20T12:00:00Z"
+        assert insert(team.connection, request, received_at=date) == 1
+        return request["request_id"]
+
+    def listed(instance, person_id, profile, scope):
+        total, requests = instance.list_memory_requests(person_id, TEAM_ID, profile, scope)
+        return total, [found.request["request_id"] for found in requests]
+
+    def of_the_team():
+        return listed(architect, ARCHITECT, "architect", "team")
+
+    def of_the_author():
+        return listed(author, PERSON, "builder", "own")
+
+    assert of_the_team() == of_the_author() == (0, [])
+
+    # Gravados fora de ordem: 40 com a mesma data, 10 antes e 10 depois.
+    same_date = [store(number, 20) for number in sorted(range(200, 240), key=lambda n: n * 7 % 41)]
+    later = [store(number, 21) for number in range(100, 110)]
+    earlier = [store(number, 19) for number in range(300, 310)]
+    in_order = [*earlier, *sorted(same_date), *later]
+    assert same_date != sorted(same_date)
+    # O que não é pedido de memória deste time não entra em nenhuma das duas listas.
+    store(400, 18, team_id=OTHER_TEAM)
+    payload = {"request_hash": HASH, "reason": "a"}
+    refusal = store(401, 18, "architect", operation="review.refuse", payload=payload)
+    total = len(in_order)
+    assert total > MAX_LISTED == 50
+    for _ in range(3):
+        assert of_the_team() == (total, in_order[:MAX_LISTED])
+        assert of_the_author() == (total, in_order[::-1][:MAX_LISTED])
+
+    # O pedido de outra pessoa só aparece para quem revisa, e o decidido só para o autor.
+    other = store(1, 20, "maintainer")
+    team.decide(in_order[0], refusal, "architect")
+    pending = sorted([*in_order[1:], other], key=lambda i: (i in later, i not in earlier, i))
+    assert of_the_team() == (total, pending[:MAX_LISTED])
+    assert of_the_author() == (total, in_order[::-1][:MAX_LISTED])
+
+    # A leitura para no meio, com o pedido novo gravado antes de ela terminar. Ele seria o primeiro
+    # das duas listas: se `total` ou os itens fossem lidos depois, a resposta mudaria.
+    team.connection.execute(
+        "CREATE FUNCTION pause() RETURNS boolean LANGUAGE plpgsql AS $$ BEGIN"
+        " PERFORM pg_advisory_lock_shared(5); PERFORM pg_advisory_unlock_shared(5);"
+        " RETURN true; END $$"
+    )
+    team.connection.execute(
+        "CREATE POLICY pause ON team_memory_requests AS RESTRICTIVE FOR SELECT USING (pause())"
+    )
+    for number, day, instance, read in (
+        (500, 1, architect, of_the_team),
+        (501, 31, author, of_the_author),
+    ):
+        before = read()
+        with ThreadPoolExecutor(1) as pool:
+            team.connection.execute("SELECT pg_advisory_lock(5)")
+            try:
+                during = pool.submit(read)
+                wait_until_blocked(team, instance.connection)
+                new = store(number, day)
+            finally:
+                team.connection.execute("SELECT pg_advisory_unlock(5)")
+            assert during.result(timeout=30) == before
+        assert read() == (before[0] + 1, [new, *before[1][:-1]])
+
+
+def test_requests_come_with_their_state_and_decision(team):
+    """Os campos que as respostas usam, o hash repetido e quem deixou de poder ler."""
+    architect = PostgresRequestInstance(team.connect("architect"))
+    author = PostgresRequestInstance(team.connect("a"))
+    sender, sent = team.senders["a"], "2026-12-20T23:59:59.999999-03:00"
+    request = sender.submit(request_id=request_id(2))
+    assert insert(team.connection, request, received_at=sent) == 1
+    wanted = request_hash(request)
+    # O hash falso, gravado antes, e o mesmo hash em outro time.
+    false = sender.submit(request_id=request_id(1))
+    early = {"request_hash": wanted, "received_at": "2026-12-01T00:00:00Z"}
+    assert insert(team.connection, false, **early) == 1
+    elsewhere = sender.submit(request_id=request_id(3), team_id=OTHER_TEAM)
+    assert insert(team.connection, elsewhere, request_hash=wanted) == 1
+
+    def find(instance, person_id, profile, wanted=wanted):
+        return instance.find_memory_requests(person_id, TEAM_ID, profile, wanted)
+
+    # Todos os que têm o hash, do mais antigo para o mais novo, inteiros e no relógio UTC.
+    for found in (find(architect, ARCHITECT, "architect"), find(author, PERSON, "builder")):
+        assert [stored.request for stored in found] == [false, request]
+        assert {stored.request_hash for stored in found} == {wanted}
+        assert found[1].received_at == "2026-12-21T02:59:59Z"
+        assert (found[1].status, found[1].decision) == ("pending", None)
+    assert find(architect, ARCHITECT, "architect", HASH) == []
+    # Quem não revisa não acha o pedido de outra pessoa.
+    maintainer = PostgresRequestInstance(team.connect("maintainer"))
+    assert find(maintainer, MAINTAINER, "maintainer") == []
+    # A lista traz o mesmo, sem o conteúdo.
+    _, [_, listed] = architect.list_memory_requests(ARCHITECT, TEAM_ID, "architect", "team")
+    payload = {key: value for key, value in request["payload"].items() if key != "content"}
+    assert listed.request == {**request, "payload": payload}
+
+    # A chave que assinou, também depois de revogada.
+    machine = sender.machine
+    assert architect.machine(PERSON, machine["machine_id"]).active is True
+    team.connection.execute("UPDATE team_memory_machines SET active = false")
+    revoked = RegisteredMachine(machine["public_key"], active=False)
+    assert architect.machine(PERSON, machine["machine_id"]) == revoked
+
+    # A decisão, com o motivo ou com a evidência.
+    for number, decided, status, reason, evidence in (
+        (10, false, "refused", "Repetida.", None),
+        (11, request, "approved", None, MERGE),
+    ):
+        payload = {"request_hash": wanted, "evidence": None}
+        by = team.store("architect", number, "review.approve", payload=payload)
+        document = evidence and Jsonb(evidence)
+        team.decide(decided["request_id"], by, "architect", status, reason, document)
+        team.connection.execute(
+            "UPDATE team_memory_decisions SET decided_at = '2026-12-22T00:00:00.5Z'"
+        )
+        [stored] = [s for s in find(author, PERSON, "builder") if s.request == decided]
+        assert stored.status == status
+        assert stored.decision == {
+            "person_id": ARCHITECT,
+            "decided_at": "2026-12-22T00:00:00Z",
+            "reason": reason,
+            "evidence": evidence,
+        }
+
+    # O perfil mudou depois de conferido: a pessoa tenta de novo, e nada parece não existir.
+    def assert_forbidden(instance, person_id, profile, scope):
+        refused("memory.access.forbidden", find, instance, person_id, profile)
+        listing = (person_id, TEAM_ID, profile, scope)
+        refused("memory.access.forbidden", instance.list_memory_requests, *listing)
+
+    team.operations.add_member(ARCHITECT, TEAM_ID, "builder")
+    assert_forbidden(architect, ARCHITECT, "architect", "team")
+    team.operations.revoke_member(ARCHITECT, TEAM_ID)
+    assert_forbidden(architect, ARCHITECT, "builder", "own")
+    team.operations.deactivate_person(PERSON)
+    assert_forbidden(author, PERSON, "builder", "own")
+
+
+def test_review_writes_together_or_not_at_all(team):
+    architect = PostgresRequestInstance(team.connect("architect"))
+    leadership = PostgresRequestInstance(team.connect("leadership"))
+    request = team.senders["a"].submit({"id": "aprovada"}, request_id=request_id(1))
+    assert insert(team.connection, request) == 1
+    record = request["payload"]
+
+    def approval(name, number, decided=request):
+        payload = {"request_hash": request_hash(decided), "evidence": None}
+        return team.senders[name].submit(
+            request_id=request_id(number), operation="review.approve", payload=payload
+        )
+
+    def write(instance, by, decided=request):
+        """O que uma aprovação grava, na ordem do serviço."""
+        assert instance.store_request(by, request_hash(by)) is True
+        decision = Decision(decided["request_id"], by["request_id"], "approved", by["person_id"])
+        return instance.store_decision(decision), instance.store_record(decided["payload"])
+
+    # Uma recusa depois de gravar desfaz tudo e não ocupa o `request_id`.
+    by = approval("architect", 2)
+    before = team.rows(REVIEW_TABLES)
+
+    def undone():
+        with architect.review_transaction(by["request_id"]):
+            assert write(architect, by) == (True, True)
+            raise ValueError("memory.review.record-exists")
+
+    refused("memory.review.record-exists", undone)
+    assert team.rows(REVIEW_TABLES) == before
+
+    # O mesmo `request_id` espera a primeira transação terminar, e então encontra o pedido.
+    second = PostgresRequestInstance(team.connect("architect"))
+
+    def repeated():
+        with second.review_transaction(by["request_id"]):
+            return second.received_hash(ARCHITECT, by["request_id"])
+
+    assert architect.record_exists("aprovada") is False
+    with ThreadPoolExecutor(1) as pool:
+        with architect.review_transaction(by["request_id"]):
+            waiting = pool.submit(repeated)
+            wait_until_blocked(team, second.connection)
+            # Outro `request_id` não espera.
+            with leadership.review_transaction(request_id(3)):
+                assert leadership.request_exists(request_id(3)) is False
+            assert write(architect, by) == (True, True)
+        assert waiting.result(timeout=30) == request_hash(by)
+    [stored] = team.connection.execute(
+        "SELECT record, content_hash FROM team_memory_records WHERE id = 'aprovada'"
+    ).fetchall()
+    assert stored == {"record": record, "content_hash": digest(record)}
+
+    # Depois da primeira decisão, a segunda não grava, e a memória não toma o lugar de outra.
+    assert leadership.record_exists("aprovada") is True
+    late = approval("leadership", 4)
+    assert leadership.store_request(late, request_hash(late)) is True
+    decision = Decision(request["request_id"], late["request_id"], "approved", LEADERSHIP)
+    assert leadership.store_decision(decision) is False
+    taken = team.senders["a"].submit(
+        {"id": "aprovada", "content": "Outro conteúdo."}, request_id=request_id(5)
+    )
+    assert insert(team.connection, taken) == 1
+    assert write(leadership, approval("leadership", 6, taken), taken) == (True, False)
+
+    # Quem perdeu o perfil no meio do pedido tenta de novo.
+    team.operations.add_member(ARCHITECT, TEAM_ID, "builder")
+    for call, value in (
+        (architect.store_decision, Decision(request_id(5), request_id(2), "approved", ARCHITECT)),
+        (architect.store_record, {**record, "id": "outra"}),
+    ):
+        refused("memory.access.forbidden", call, value)
+
+    # A troca de perfil muda um vínculo ativo do time, só por quem ainda é Liderança.
+    assert leadership.change_profile(TEAM_ID, ARCHITECT, "maintainer") is True
+    assert memberships_of(team)[ARCHITECT, TEAM_ID] == ("maintainer", True)
+    assert leadership.change_profile(TEAM_ID, OTHER_NAME, "maintainer") is False
+    assert architect.change_profile(TEAM_ID, PERSON, "reader") is False
+
+
+def test_instance_says_whether_it_has_the_review(earlier):
+    """Também a um login sem cadastro, que não lê nada."""
+    instances = [PostgresRequestInstance(earlier.connect(name)) for name in ("a", "unknown")]
+    assert [instance.has_review() for instance in instances] == [False, False]
+    assert earlier.operations.declare() == "atualizado"
+    assert [instance.has_review() for instance in instances] == [True, True]
