@@ -1,4 +1,4 @@
-"""Team identity access (RM-121 F3 of orkastery): signed requests and the machines that sign them.
+"""Team identity access (RM-121 F3 and F4 of orkastery): signed requests and their machines.
 
 The same rules serve the PostgreSQL instance and the in-memory one used by the tests. The person
 comes from the login of the connection and has to be the one of the request. A request that is
@@ -9,6 +9,8 @@ Machines are registered and revoked only by who operates the instance.
 
 from __future__ import annotations
 
+import json
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -20,9 +22,25 @@ from orkmind.core.team_identity import MachineId, request_hash, signature_matche
 from orkmind.core.team_memory import PROFILES, validate_record
 from orkmind.core.team_memory_access import TEAM, DeclaredInstance, require_instance
 
+OPERATION_SCHEMA = "orkmind.team-memory-operation/v1"
+# The whole line of the answer of `catalog.read`, with its line break, as it is written.
+MAX_ANSWER_BYTES = 1_048_576
 _MACHINE_ID: TypeAdapter[str] = TypeAdapter(MachineId)
 # How the endpoint of a comment starts in each forge.
 _ENDPOINT_ROOT = {"github": "repos/", "gitlab": "projects/"}
+
+
+def operation_line(state: str, **fields: Any) -> str:
+    """The whole answer of a command: one line of JSON, only in ASCII, with its line break."""
+    return json.dumps({"schema": OPERATION_SCHEMA, "state": state, **fields}) + "\n"
+
+
+def _written_bytes(line: str) -> int:
+    """How many bytes `line` has in the output, where the system may write its break as two.
+
+    `operation_line` is only ASCII: each character is one byte.
+    """
+    return len(line.removesuffix("\n")) + len(os.linesep)
 
 
 @dataclass(frozen=True)
@@ -70,6 +88,13 @@ def _already_received(instance: RequestInstance, request: dict[str, Any], sent_h
     return True
 
 
+def _with_request(
+    answer: dict[str, Any], request: dict[str, Any], sent_hash: str
+) -> dict[str, Any]:
+    """The answer of an operation with the fields that say which request it is of."""
+    return {**answer, "request_id": request["request_id"], "request_hash": sent_hash}
+
+
 def _identity_check(
     instance: RequestInstance, request: dict[str, Any], sent_hash: str, profile: str
 ) -> dict[str, Any]:
@@ -103,6 +128,21 @@ def _memory_submit(
     raise ValueError("memory.instance.unavailable")
 
 
+def _catalog_read(
+    instance: RequestInstance, request: dict[str, Any], sent_hash: str, profile: str
+) -> dict[str, Any]:
+    """Every profile reads the whole catalog of the tenant. Nothing is stored.
+
+    Rule 15 of this operation: a catalog that does not fit in the answer is refused, never cut.
+    """
+    catalog = instance.list_catalog(request["tenant_id"])
+    answer = {"result": "lido", "profile": profile, "catalog": catalog}
+    line = operation_line("ok", **_with_request(answer, request, sent_hash))
+    if _written_bytes(line) > MAX_ANSWER_BYTES:
+        raise ValueError("memory.catalog.too-large")
+    return answer
+
+
 # The only place that knows what each operation does. A new operation enters here and in the
 # models of `team_identity`.
 _OPERATIONS: dict[
@@ -110,6 +150,7 @@ _OPERATIONS: dict[
 ] = {
     "identity.check": _identity_check,
     "memory.submit": _memory_submit,
+    "catalog.read": _catalog_read,
 }
 
 
@@ -120,7 +161,7 @@ def handle_request(
 
     `request` comes from `read_request`, which applied rules 1 to 6. `tenant_id` is the one
     configured for the connection. Returns `result`, `request_id` and `request_hash`, and also
-    `profile` in `identity.check`.
+    `profile` in `identity.check`, and `profile` and `catalog` in `catalog.read`.
     """
     require_instance(instance, TEAM, tenant_id)
     if request["tenant_id"] != tenant_id:
@@ -142,7 +183,7 @@ def handle_request(
         raise ValueError("memory.access.forbidden")
     sent_hash = request_hash(request)
     answer = _OPERATIONS[request["operation"]](instance, request, sent_hash, profile)
-    return {**answer, "request_id": request["request_id"], "request_hash": sent_hash}
+    return _with_request(answer, request, sent_hash)
 
 
 @dataclass(frozen=True)

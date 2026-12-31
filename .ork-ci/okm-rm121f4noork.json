@@ -1,0 +1,641 @@
+{
+  "schema": "ork.ci-bundle/v1",
+  "thread": "okm-rm121f4noork",
+  "branch": "ork/okm-rm121f4noork-full",
+  "base": "main",
+  "claims": [
+    {
+      "id": "C1",
+      "thread": "okm-rm121f4noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_catalog_read.py",
+      "alegacao": "A leitura do catálogo é aceita para membro identificado, nos cinco perfis, e recusada para quem não tem vínculo ativo no time ou cadastro.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_catalog_read.py::test_only_identified_member_reads_the_catalog"
+      ],
+      "criadoEm": "2026-12-29T04:52:31.684Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C2",
+      "thread": "okm-rm121f4noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_catalog_read.py",
+      "alegacao": "O exemplo assinado do contrato recebe a resposta escrita nele, e trocar um campo assinado dá memory.identity.signature-invalid.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_catalog_read.py::test_signed_example_of_the_contract"
+      ],
+      "criadoEm": "2026-12-29T04:52:32.212Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C3",
+      "thread": "okm-rm121f4noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_catalog_read.py",
+      "alegacao": "A primeira regra que falha, na ordem do contrato, decide o motivo da recusa de catalog.read.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_catalog_read.py::test_first_failing_rule_decides_the_refusal"
+      ],
+      "criadoEm": "2026-12-29T04:52:32.857Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C4",
+      "thread": "okm-rm121f4noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_catalog_read.py",
+      "alegacao": "catalog.read não grava nada, e repetir o request_id não é conflito.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_catalog_read.py::test_reading_stores_nothing_and_can_be_repeated"
+      ],
+      "criadoEm": "2026-12-29T04:52:33.446Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C5",
+      "thread": "okm-rm121f4noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_catalog_read.py",
+      "alegacao": "A linha da resposta sai inteira até 1.048.576 bytes, com a quebra do fim; acima disso a resposta é só memory.catalog.too-large.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_catalog_read.py::test_answer_is_whole_up_to_the_limit"
+      ],
+      "criadoEm": "2026-12-29T04:52:34.010Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C6",
+      "thread": "okm-rm121f4noork",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_catalog_read.py",
+      "alegacao": "Uma instância sem a operação responde memory.identity.operation-unsupported.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_catalog_read.py::test_instance_without_the_operation_refuses_it"
+      ],
+      "criadoEm": "2026-12-29T04:52:34.551Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C7",
+      "thread": "okm-rm121f4noork",
+      "fase": "GOAL",
+      "arquivo": "src/orkmind/contracts/team-identity.v1.json",
+      "alegacao": "O schema orkmind.team-identity/v1 inclui catalog.read e é igual ao gerado pelos modelos.",
+      "negativa": false,
+      "verificar": [
+        "grep -q 'catalog.read' src/orkmind/contracts/team-identity.v1.json",
+        ".venv/bin/python scripts/gerar_contrato_team_memory.py --conferir"
+      ],
+      "criadoEm": "2026-12-29T04:52:35.139Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C8",
+      "thread": "okm-rm121f4noork",
+      "fase": "GOAL",
+      "arquivo": "src/orkmind/store/team_memory_team_v1.sql",
+      "alegacao": "Nenhum SQL da memória do time muda nem é criado.",
+      "negativa": true,
+      "verificar": [
+        "cat src/orkmind/store/team_memory_identity_v1.sql src/orkmind/store/team_memory_instance_v1.sql src/orkmind/store/team_memory_organization_v1.sql src/orkmind/store/team_memory_team_v1.sql src/orkmind/store/team_memory_v1.sql | sha256sum | grep -q '^7586f1105bb9c249444810a679d71759f0c653836d0bdb3dc1f41bd1e10cf3ff '",
+        "test $(ls src/orkmind/store/team_memory_*.sql | wc -l) -eq 5"
+      ],
+      "criadoEm": "2026-12-29T04:52:35.738Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C9",
+      "thread": "okm-rm121f4noork",
+      "fase": "GOAL",
+      "arquivo": "tests/fixtures/team-identity-v1.json",
+      "alegacao": "Os contratos da F1 e da F2 e os corpora da F1 e da F3 continuam iguais byte a byte.",
+      "negativa": false,
+      "verificar": [
+        "echo 'ef65ceff00ac2bf1210d8e6118bfa8f890065e43db67f59d4b296db91fa772d3  src/orkmind/contracts/team-memory.v1.json' | sha256sum -c -",
+        "echo '3ce48b3c769057d788423404ead0635d880a05674c4108dc704b691dfec846c7  src/orkmind/contracts/team-memory-index-entry.v1.json' | sha256sum -c -",
+        "echo '052c993d79a9b15ffd3bb2f857cc2d9d957deaa25c5dabb343c02810a4ff705a  tests/fixtures/team-memory-v1.json' | sha256sum -c -",
+        "echo '26d1eafcfeecf8c47eede873723afb4ea814787c6ca994507ceca4e513ec72b6  tests/fixtures/team-identity-v1.json' | sha256sum -c -"
+      ],
+      "criadoEm": "2026-12-29T04:52:36.283Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C10",
+      "thread": "okm-rm121f4noork",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_catalog_read.py",
+      "alegacao": "Os testes do catálogo que precisam de banco têm a marca integration e ficam fora do recorte do verify.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q --collect-only -m integration tests/integration/test_team_catalog_read.py",
+        ".venv/bin/python -m pytest -q --collect-only -m 'not integration' tests/integration/test_team_catalog_read.py; test $? -eq 5"
+      ],
+      "criadoEm": "2026-12-29T04:52:36.872Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C11",
+      "thread": "okm-rm121f4noork",
+      "fase": "GOAL",
+      "arquivo": "docs/team-memory.md",
+      "alegacao": "O guia da memória do time cita a operação catalog.read e a recusa memory.catalog.too-large.",
+      "negativa": false,
+      "verificar": [
+        "grep -q 'catalog.read' docs/team-memory.md",
+        "grep -q 'memory.catalog.too-large' docs/team-memory.md"
+      ],
+      "criadoEm": "2026-12-29T04:52:37.482Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C12",
+      "thread": "okm-rm121f4noork",
+      "fase": "PLAN",
+      "arquivo": "src/orkmind/cli/team_memory.py",
+      "alegacao": "Os comandos da F2 e da F3 continuam respondendo uma linha de JSON, com os mesmos campos e códigos.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_identity_cli.py tests/unit/test_team_memory_cli.py"
+      ],
+      "criadoEm": "2026-12-29T05:57:09.601Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C13",
+      "thread": "okm-rm121f4noork",
+      "fase": "PLAN",
+      "arquivo": "tests/integration/test_team_catalog_read.py",
+      "alegacao": "Com PostgreSQL, o comando request entrega perfil e catálogo ao membro identificado, com um login por pessoa.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_catalog_read.py::test_exit_criterion_through_the_request_command"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-29T11:55:39.574Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C14",
+      "thread": "okm-rm121f4noork",
+      "fase": "PLAN",
+      "arquivo": "tests/integration/test_team_catalog_read.py",
+      "alegacao": "Com PostgreSQL, um Leitor recebe o catálogo, e quem está sem vínculo ou só tem vínculo em outro time recebe memory.access.forbidden.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_catalog_read.py::test_membership_decides_who_reads"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-29T11:55:40.017Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C15",
+      "thread": "okm-rm121f4noork",
+      "fase": "PLAN",
+      "arquivo": "tests/integration/test_team_catalog_read.py",
+      "alegacao": "Com PostgreSQL, login sem cadastro, login de outra pessoa, máquina sem cadastro e máquina revogada recebem o código da regra correspondente.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_catalog_read.py::test_login_and_machine_decide_the_refusal"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-29T11:55:40.453Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C16",
+      "thread": "okm-rm121f4noork",
+      "fase": "PLAN",
+      "arquivo": "tests/integration/test_team_catalog_read.py",
+      "alegacao": "Com PostgreSQL, as sete tabelas ficam iguais depois de leituras aceitas e recusadas.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_catalog_read.py::test_reading_changes_no_table"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-29T11:55:40.917Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C17",
+      "thread": "okm-rm121f4noork",
+      "fase": "PLAN",
+      "arquivo": "tests/integration/test_team_catalog_read.py",
+      "alegacao": "Com PostgreSQL, um catálogo sem itens é respondido como lista vazia.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_catalog_read.py::test_empty_catalog_is_an_empty_list"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-29T11:55:41.392Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C18",
+      "thread": "okm-rm121f4noork",
+      "fase": "PLAN",
+      "arquivo": "tests/integration/test_team_catalog_read.py",
+      "alegacao": "Com PostgreSQL, vínculo revogado ou pessoa desativada durante a leitura é recusa, e a resposta não traz catálogo.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_catalog_read.py::test_access_lost_during_the_reading_is_a_refusal"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-29T11:55:41.834Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C19",
+      "thread": "okm-rm121f4noork",
+      "fase": "PLAN",
+      "arquivo": "tests/integration/test_team_catalog_read.py",
+      "alegacao": "Com PostgreSQL, uma base da 0.6.0 com dados responde catalog.read depois do declare e do cadastro da máquina.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_catalog_read.py::test_previous_version_answers_after_the_update"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-29T11:55:42.262Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C20",
+      "thread": "okm-rm121f4noork",
+      "fase": "PLAN",
+      "arquivo": "tests/integration/test_team_catalog_read.py",
+      "alegacao": "Com PostgreSQL, a saída do processo tem exatamente 1.048.576 bytes no limite, e com um byte a mais traz só memory.catalog.too-large.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_catalog_read.py::test_process_output_is_whole_up_to_the_limit"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-29T11:55:42.698Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C21",
+      "thread": "okm-rm121f4noork",
+      "fase": "PLAN",
+      "arquivo": "tests/fixtures/team-catalog-v1.json",
+      "alegacao": "O corpus comum é a cópia byte a byte do arquivo do ork; cada pedido dele recebe o motivo escrito nele, e o pedido aceito recebe a resposta do corpus.",
+      "negativa": false,
+      "verificar": [
+        "echo 'f175c3bae5b5786f5de18ac2651cf4575be1efaad4be7f436bdda536927e8cb7  tests/fixtures/team-catalog-v1.json' | sha256sum -c - && .venv/bin/python -m pytest -q tests/unit/test_team_catalog_read.py::test_corpus_shared_with_ork"
+      ],
+      "criadoEm": "2026-12-29T11:55:43.103Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C22",
+      "thread": "okm-rm121f4noork",
+      "fase": "PLAN",
+      "arquivo": "tests/integration/test_team_catalog_read.py",
+      "alegacao": "Com PostgreSQL, os pedidos do corpus comum recebem as mesmas respostas da instância em memória.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_catalog_read.py::test_corpus_is_answered_as_in_memory"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-29T11:55:43.544Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    }
+  ],
+  "deferredClaims": [],
+  "commands": [
+    {
+      "name": "build",
+      "command": "uv venv -q --allow-existing .venv && uv pip install -q --python .venv -e '.[dev,memory-provider,documents,qdrant,encryption]'"
+    },
+    {
+      "name": "test",
+      "command": ".venv/bin/python -m pytest -m 'not integration' -q"
+    },
+    {
+      "name": "security_scan",
+      "command": "ORK_SECURITY_SCAN_REQUIRED=1 ork security-scan"
+    }
+  ],
+  "derivacao": {
+    "contrato": "ork.ci-bundle-derivacao/v1",
+    "thread": "okm-rm121f4noork",
+    "head": "b7c1e0354922016396811d8f69c4c87ff34b84a5",
+    "verifyRun": "0faffaab-5554-44f2-8c3e-9b24a4fdb85d",
+    "claimsSha256": "3dcdf94f1b571c010d444d0dea1b8080fe57f8af41504034b97a2ef043469c60"
+  },
+  "recibo": {
+    "contrato": "ork.recibo-prova/v1",
+    "head": "b7c1e0354922016396811d8f69c4c87ff34b84a5",
+    "sha256": "4673ead412929758f2be019ad594be7f37e9fa1c62a6812acae17e6c997c0956"
+  }
+}

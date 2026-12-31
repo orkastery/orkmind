@@ -2,8 +2,9 @@
 
 Who sends a memory to the Team instance, and from which machine: the declaration signed by the
 machine, the registration made by the operator and the identified request. The reference is
-`docs/referencia/contratos/identidade-do-time-rm121.md` of orkastery; the corpus in
-`tests/fixtures/team-identity-v1.json` is shared byte for byte with the `ork`.
+`docs/referencia/contratos/identidade-do-time-rm121.md` of orkastery, completed by
+`catalogo-do-time-rm121.md` for `catalog.read`. The corpora `team-identity-v1.json` and
+`team-catalog-v1.json`, in `tests/fixtures`, are shared byte for byte with the `ork`.
 """
 
 from __future__ import annotations
@@ -47,7 +48,7 @@ REFUSALS = (
     "memory.identity.profile-mismatch",
 )
 
-OPERATIONS = ("identity.check", "memory.submit")
+OPERATIONS = ("identity.check", "memory.submit", "catalog.read")
 
 MAX_INPUT_BYTES = 262_144
 # The document itself is the first level.
@@ -150,12 +151,19 @@ class MemorySubmit(_Request):
     payload: dict[str, Any]
 
 
+class CatalogRead(_Request):
+    operation: Literal["catalog.read"]
+    payload: None
+
+
 MACHINE_ADAPTER: TypeAdapter[Any] = TypeAdapter(Machine)
 REGISTRATION_ADAPTER: TypeAdapter[Any] = TypeAdapter(Registration)
 REQUEST_ADAPTER: TypeAdapter[Any] = TypeAdapter(
-    Annotated[Union[IdentityCheck, MemorySubmit], Field(discriminator="operation")]
+    Annotated[Union[IdentityCheck, MemorySubmit, CatalogRead], Field(discriminator="operation")]
 )
-ADAPTER: TypeAdapter[Any] = TypeAdapter(Union[Machine, Registration, IdentityCheck, MemorySubmit])
+ADAPTER: TypeAdapter[Any] = TypeAdapter(
+    Union[Machine, Registration, IdentityCheck, MemorySubmit, CatalogRead]
+)
 
 
 def identity_contract_schema() -> dict[str, Any]:

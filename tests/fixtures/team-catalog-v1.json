@@ -1,0 +1,517 @@
+{
+  "schema": "orkmind.team-identity/v1",
+  "examples": {
+    "catalog_read": {
+      "schema": "orkmind.team-identity-request/v1",
+      "request_id": "33333333-3333-4333-8333-333333333333",
+      "tenant_id": "empresa-exemplo",
+      "team_id": "time-exemplo",
+      "person_id": "github:github.com/9000000000000001",
+      "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+      "operation": "catalog.read",
+      "created_at": "2026-12-28T12:15:00Z",
+      "payload": null,
+      "signature": "n6f/L6EJ9d39I6LpYTQj7OXduMGcZhnB1jlgJSUG0at0Rc5Xv7HYGpIeiz5WE0CnP0jEZT3G462jPRlnY+vVDQ=="
+    },
+    "catalog_response": {
+      "schema": "orkmind.team-memory-operation/v1",
+      "state": "ok",
+      "result": "lido",
+      "request_id": "33333333-3333-4333-8333-333333333333",
+      "request_hash": "f72655e3f37351fdb2bd69c738ac73b770198380a698ec1d5aa9628ab056fb2e",
+      "profile": "builder",
+      "catalog": [
+        {
+          "schema": "orkmind.team-memory-catalog-item/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "componente-exemplo",
+          "kind": "component",
+          "title": "Componente de exemplo"
+        },
+        {
+          "schema": "orkmind.team-memory-catalog-item/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "plataforma-exemplo",
+          "kind": "platform",
+          "title": "Plataforma de exemplo"
+        },
+        {
+          "schema": "orkmind.team-memory-catalog-item/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "time-exemplo",
+          "kind": "team",
+          "title": "Time de exemplo"
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "catalog read",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "catalog.read",
+        "created_at": "2026-12-28T12:15:00Z",
+        "payload": null,
+        "signature": "n6f/L6EJ9d39I6LpYTQj7OXduMGcZhnB1jlgJSUG0at0Rc5Xv7HYGpIeiz5WE0CnP0jEZT3G462jPRlnY+vVDQ=="
+      },
+      "reason": null
+    },
+    {
+      "name": "catalog read with an object as payload",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "catalog.read",
+        "created_at": "2026-12-28T12:15:00Z",
+        "payload": {},
+        "signature": "BJFMewPynZJJrp+G0SO5S4Z41ueIr2S1Wl3xuyzQO0WctqH9D9LHAfvIORB1lpd4lwP2qxUtAbxsj3FqPD4eBA=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "catalog read without payload",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "catalog.read",
+        "created_at": "2026-12-28T12:15:00Z",
+        "signature": "n6f/L6EJ9d39I6LpYTQj7OXduMGcZhnB1jlgJSUG0at0Rc5Xv7HYGpIeiz5WE0CnP0jEZT3G462jPRlnY+vVDQ=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "catalog read with unknown field",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "catalog.read",
+        "created_at": "2026-12-28T12:15:00Z",
+        "payload": null,
+        "extra": "x",
+        "signature": "sq6FC8vsufEgfsdw7xKVYEqOQ8hin7iHh/1sXpI4ryjkIEpj9XtKS9jrm+jaR0opdNKiDfGwb/+2F9zud7cZBg=="
+      },
+      "reason": "memory.identity.request-invalid"
+    },
+    {
+      "name": "catalog read without person_id",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "catalog.read",
+        "created_at": "2026-12-28T12:15:00Z",
+        "payload": null,
+        "signature": "n6f/L6EJ9d39I6LpYTQj7OXduMGcZhnB1jlgJSUG0at0Rc5Xv7HYGpIeiz5WE0CnP0jEZT3G462jPRlnY+vVDQ=="
+      },
+      "reason": "memory.identity.person-missing"
+    },
+    {
+      "name": "catalog read without machine_id",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "operation": "catalog.read",
+        "created_at": "2026-12-28T12:15:00Z",
+        "payload": null,
+        "signature": "n6f/L6EJ9d39I6LpYTQj7OXduMGcZhnB1jlgJSUG0at0Rc5Xv7HYGpIeiz5WE0CnP0jEZT3G462jPRlnY+vVDQ=="
+      },
+      "reason": "memory.identity.machine-missing"
+    },
+    {
+      "name": "catalog read without signature",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "catalog.read",
+        "created_at": "2026-12-28T12:15:00Z",
+        "payload": null
+      },
+      "reason": "memory.identity.signature-missing"
+    },
+    {
+      "name": "unknown catalog operation",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "catalog.write",
+        "created_at": "2026-12-28T12:15:00Z",
+        "payload": null,
+        "signature": "yZG/smlkcKhfAJ8bvwFFxxbdeiUB0u/XG+KG+P40673mesywxFcMJRkPrrNjD0PualM4awv/XzV+EE8RJbSlCQ=="
+      },
+      "reason": "memory.identity.operation-unsupported"
+    },
+    {
+      "name": "operation changed to identity.check without signing again",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "identity.check",
+        "created_at": "2026-12-28T12:15:00Z",
+        "payload": null,
+        "signature": "n6f/L6EJ9d39I6LpYTQj7OXduMGcZhnB1jlgJSUG0at0Rc5Xv7HYGpIeiz5WE0CnP0jEZT3G462jPRlnY+vVDQ=="
+      },
+      "reason": "memory.identity.signature-invalid"
+    },
+    {
+      "name": "catalog read request_id changed without signing again",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "44444444-4444-4444-8444-444444444444",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "catalog.read",
+        "created_at": "2026-12-28T12:15:00Z",
+        "payload": null,
+        "signature": "n6f/L6EJ9d39I6LpYTQj7OXduMGcZhnB1jlgJSUG0at0Rc5Xv7HYGpIeiz5WE0CnP0jEZT3G462jPRlnY+vVDQ=="
+      },
+      "reason": "memory.identity.signature-invalid"
+    },
+    {
+      "name": "catalog read team_id changed without signing again",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "outro-time",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "catalog.read",
+        "created_at": "2026-12-28T12:15:00Z",
+        "payload": null,
+        "signature": "n6f/L6EJ9d39I6LpYTQj7OXduMGcZhnB1jlgJSUG0at0Rc5Xv7HYGpIeiz5WE0CnP0jEZT3G462jPRlnY+vVDQ=="
+      },
+      "reason": "memory.identity.signature-invalid"
+    },
+    {
+      "name": "catalog read created_at changed without signing again",
+      "value": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "catalog.read",
+        "created_at": "2026-12-28T12:15:01Z",
+        "payload": null,
+        "signature": "n6f/L6EJ9d39I6LpYTQj7OXduMGcZhnB1jlgJSUG0at0Rc5Xv7HYGpIeiz5WE0CnP0jEZT3G462jPRlnY+vVDQ=="
+      },
+      "reason": "memory.identity.signature-invalid"
+    }
+  ],
+  "responses": [
+    {
+      "name": "catalog response",
+      "value": {
+        "schema": "orkmind.team-memory-operation/v1",
+        "state": "ok",
+        "result": "lido",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "request_hash": "f72655e3f37351fdb2bd69c738ac73b770198380a698ec1d5aa9628ab056fb2e",
+        "profile": "builder",
+        "catalog": [
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "componente-exemplo",
+            "kind": "component",
+            "title": "Componente de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "plataforma-exemplo",
+            "kind": "platform",
+            "title": "Plataforma de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "time-exemplo",
+            "kind": "team",
+            "title": "Time de exemplo"
+          }
+        ]
+      },
+      "reason": null
+    },
+    {
+      "name": "catalog response with an empty catalog",
+      "value": {
+        "schema": "orkmind.team-memory-operation/v1",
+        "state": "ok",
+        "result": "lido",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "request_hash": "f72655e3f37351fdb2bd69c738ac73b770198380a698ec1d5aa9628ab056fb2e",
+        "profile": "builder",
+        "catalog": []
+      },
+      "reason": null
+    },
+    {
+      "name": "catalog response with a repeated item",
+      "value": {
+        "schema": "orkmind.team-memory-operation/v1",
+        "state": "ok",
+        "result": "lido",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "request_hash": "f72655e3f37351fdb2bd69c738ac73b770198380a698ec1d5aa9628ab056fb2e",
+        "profile": "builder",
+        "catalog": [
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "componente-exemplo",
+            "kind": "component",
+            "title": "Componente de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "plataforma-exemplo",
+            "kind": "platform",
+            "title": "Plataforma de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "time-exemplo",
+            "kind": "team",
+            "title": "Time de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "componente-exemplo",
+            "kind": "component",
+            "title": "Componente de exemplo"
+          }
+        ]
+      },
+      "reason": "memory.catalog.conflict"
+    },
+    {
+      "name": "catalog response of another tenant",
+      "value": {
+        "schema": "orkmind.team-memory-operation/v1",
+        "state": "ok",
+        "result": "lido",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "request_hash": "f72655e3f37351fdb2bd69c738ac73b770198380a698ec1d5aa9628ab056fb2e",
+        "profile": "builder",
+        "catalog": [
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "outra-empresa",
+            "id": "componente-exemplo",
+            "kind": "component",
+            "title": "Componente de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "outra-empresa",
+            "id": "plataforma-exemplo",
+            "kind": "platform",
+            "title": "Plataforma de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "outra-empresa",
+            "id": "time-exemplo",
+            "kind": "team",
+            "title": "Time de exemplo"
+          }
+        ]
+      },
+      "reason": "memory.catalog.tenant-mismatch"
+    },
+    {
+      "name": "catalog response with one item of another tenant",
+      "value": {
+        "schema": "orkmind.team-memory-operation/v1",
+        "state": "ok",
+        "result": "lido",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "request_hash": "f72655e3f37351fdb2bd69c738ac73b770198380a698ec1d5aa9628ab056fb2e",
+        "profile": "builder",
+        "catalog": [
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "componente-exemplo",
+            "kind": "component",
+            "title": "Componente de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "plataforma-exemplo",
+            "kind": "platform",
+            "title": "Plataforma de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "outra-empresa",
+            "id": "time-exemplo",
+            "kind": "team",
+            "title": "Time de exemplo"
+          }
+        ]
+      },
+      "reason": "memory.catalog.tenant-mismatch"
+    },
+    {
+      "name": "catalog response with unknown kind",
+      "value": {
+        "schema": "orkmind.team-memory-operation/v1",
+        "state": "ok",
+        "result": "lido",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "request_hash": "f72655e3f37351fdb2bd69c738ac73b770198380a698ec1d5aa9628ab056fb2e",
+        "profile": "builder",
+        "catalog": [
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "componente-exemplo",
+            "kind": "service",
+            "title": "Componente de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "plataforma-exemplo",
+            "kind": "platform",
+            "title": "Plataforma de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "time-exemplo",
+            "kind": "team",
+            "title": "Time de exemplo"
+          }
+        ]
+      },
+      "reason": "memory.catalog.invalid"
+    },
+    {
+      "name": "catalog response with another result",
+      "value": {
+        "schema": "orkmind.team-memory-operation/v1",
+        "state": "ok",
+        "result": "identificado",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "request_hash": "f72655e3f37351fdb2bd69c738ac73b770198380a698ec1d5aa9628ab056fb2e",
+        "profile": "builder",
+        "catalog": [
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "componente-exemplo",
+            "kind": "component",
+            "title": "Componente de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "plataforma-exemplo",
+            "kind": "platform",
+            "title": "Plataforma de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "time-exemplo",
+            "kind": "team",
+            "title": "Time de exemplo"
+          }
+        ]
+      },
+      "reason": "memory.transport.invalid"
+    },
+    {
+      "name": "catalog response without profile",
+      "value": {
+        "schema": "orkmind.team-memory-operation/v1",
+        "state": "ok",
+        "result": "lido",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "request_hash": "f72655e3f37351fdb2bd69c738ac73b770198380a698ec1d5aa9628ab056fb2e",
+        "catalog": [
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "componente-exemplo",
+            "kind": "component",
+            "title": "Componente de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "plataforma-exemplo",
+            "kind": "platform",
+            "title": "Plataforma de exemplo"
+          },
+          {
+            "schema": "orkmind.team-memory-catalog-item/v1",
+            "tenant_id": "empresa-exemplo",
+            "id": "time-exemplo",
+            "kind": "team",
+            "title": "Time de exemplo"
+          }
+        ]
+      },
+      "reason": "memory.transport.invalid"
+    },
+    {
+      "name": "catalog response without catalog",
+      "value": {
+        "schema": "orkmind.team-memory-operation/v1",
+        "state": "ok",
+        "result": "lido",
+        "request_id": "33333333-3333-4333-8333-333333333333",
+        "request_hash": "f72655e3f37351fdb2bd69c738ac73b770198380a698ec1d5aa9628ab056fb2e",
+        "profile": "builder"
+      },
+      "reason": "memory.transport.invalid"
+    }
+  ]
+}

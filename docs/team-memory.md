@@ -6,19 +6,20 @@ membros do time. A organização vê um índice com título, contexto, tags, imp
 conteúdo.
 
 Um membro também pode enviar uma memória ao time, de uma máquina cadastrada. O envio fica guardado à
-espera de revisão e ainda não é memória do time.
+espera de revisão e ainda não é memória do time. Da mesma máquina, ele lê o catálogo, que diz quais
+times, sistemas, plataformas, componentes e ambientes uma memória pode citar.
 
-Este guia mostra como preparar as instâncias, cadastrar máquinas, enviar memórias, ler pelas tools do
-MCP, publicar o índice e entender as recusas. Os nomes e as contas dos exemplos são fictícios. Se a
-sua instância foi criada numa versão anterior, comece por [Vindo da 0.6.0](#vindo-da-060) ou
-[Vindo da 0.5.0](#vindo-da-050).
+Este guia mostra como preparar as instâncias, cadastrar máquinas, enviar memórias, ler o catálogo, ler
+pelas tools do MCP, publicar o índice e entender as recusas. Os nomes e as contas dos exemplos são
+fictícios. Se a sua instância foi criada numa versão anterior, comece por
+[Vindo da 0.6.0](#vindo-da-060) ou [Vindo da 0.5.0](#vindo-da-050).
 
 ## Os três tipos de instância
 
 | Instância | O que guarda | Quem lê | Quem grava |
 | --- | --- | --- | --- |
 | Builder | A memória privada, no OrkMind local | O dono da máquina | O dono da máquina |
-| Time | O catálogo e as memórias com conteúdo, de um ou mais times, e os pedidos recebidos | Memórias: pessoa com vínculo ativo no time. Pedidos: quem enviou e a operação | Memórias: o login de operação. Pedidos: membro com perfil diferente de `reader` |
+| Time | O catálogo e as memórias com conteúdo, de um ou mais times, e os pedidos recebidos | Catálogo e memórias: pessoa com vínculo ativo no time. Pedidos: quem enviou e a operação | Catálogo e memórias: o login de operação. Pedidos: membro com perfil diferente de `reader` |
 | Organização | O índice publicado pelos times | Pessoa ativa registrada nessa instância | O login de publicação, só nos times dele |
 
 A instância Builder é a que você já usa, configurada em `ORKMIND_DATABASE_URL`. Nada sai dela para
@@ -37,7 +38,7 @@ comando escolhe pessoa, tenant ou conexão.
 | Login | Instância | O que faz |
 | --- | --- | --- |
 | Operação | Time ou Organização | É o dono das tabelas. Declara a instância e cadastra os outros logins e as máquinas |
-| Membro | Time | Lê as memórias dos times em que tem vínculo ativo e envia pedidos a eles |
+| Membro | Time | Lê o catálogo e as memórias dos times em que tem vínculo ativo e envia pedidos a eles |
 | Publicador | Organização | Publica o índice dos times para os quais foi cadastrado |
 | Leitor | Organização | Lê o índice de todos os times |
 
@@ -53,7 +54,7 @@ dono. Quem opera a instância e também precisa ler pelas tools usa um segundo l
 
 | Variável | O que define | Quem usa |
 | --- | --- | --- |
-| `ORKMIND_TEAM_DATABASE_URL` | Conexão com a instância do Time | Tools de leitura do time, comandos do Time, envio e publicação |
+| `ORKMIND_TEAM_DATABASE_URL` | Conexão com a instância do Time | Tools de leitura do time, comandos do Time, pedidos e publicação |
 | `ORKMIND_ORGANIZATION_DATABASE_URL` | Conexão com a instância da Organização | Tool do índice, comandos da Organização e publicação |
 | `ORKMIND_TEAM_TENANT` | Tenant das duas instâncias | Todas as tools e todos os comandos |
 
@@ -87,10 +88,11 @@ guarde a senha no `~/.pgpass`, com permissão `0600`.
    O id da pessoa é a conta dela na forja: `github` ou `gitlab`, o host e o número da conta, como em
    `github:github.com/9000000000000001` ou `gitlab:gitlab.example.com/42`. O número é o `id` que a
    API da forja devolve, não o nome de usuário. `add-person` aceita outros ids, mas quem é cadastrado
-   com um deles só lê e não consegue enviar.
+   com um deles só lê pelas tools: não consegue enviar nem ler o catálogo com `request`.
 
-   Os perfis são `reader`, `builder`, `maintainer`, `architect` e `leadership`. Os cinco leem, e todos
-   menos `reader` enviam memórias para revisão. Nenhum grava direto nas memórias do time.
+   Os perfis são `reader`, `builder`, `maintainer`, `architect` e `leadership`. Os cinco leem as memórias
+   e o catálogo, e todos menos `reader` enviam memórias para revisão. Nenhum grava direto nas memórias
+   do time.
 
 3. A operação grava o catálogo e as memórias. Ainda não há comando para isso; use o
    `TeamMemoryStore`, com a mesma conexão:
@@ -170,14 +172,15 @@ A resposta é `criado`, ou `igual` quando a máquina já está ativa para a mesm
 guarda a declaração assinada e a referência ao comentário. Uma pessoa pode ter várias máquinas, e cada
 máquina é de uma pessoa só.
 
-Para encerrar o envio de uma máquina perdida ou trocada:
+Para encerrar os pedidos de uma máquina perdida ou trocada:
 
 ```bash
 orkmind team-memory revoke-machine --machine ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9
 ```
 
-A revogação é definitiva. Para voltar a enviar, a máquina cria outra chave e passa por outro cadastro.
-A leitura não depende da máquina: para encerrá-la, use `revoke-member` ou `deactivate-person`.
+A revogação é definitiva e vale para o envio de memórias e para a leitura do catálogo com `request`.
+Para voltar a usar o comando, a máquina cria outra chave e passa por outro cadastro. A leitura pelas
+tools do MCP não depende da máquina: para encerrá-la, use `revoke-member` ou `deactivate-person`.
 
 ## Enviar uma memória ao time
 
@@ -197,6 +200,9 @@ O campo `operation` do pedido diz o que fazer:
 | --- | --- | --- |
 | `identity.check` | Confere a pessoa, a máquina e o vínculo, sem gravar nada, e devolve o perfil em `profile` | `identificado` |
 | `memory.submit` | Guarda o pedido, com uma memória, à espera de revisão | `recebido` ou `igual` |
+| `catalog.read` | Lê o catálogo, sem gravar nada, e devolve o perfil em `profile` e os itens em `catalog` | `lido` |
+
+A resposta de um envio aceito:
 
 ```json
 {"schema": "orkmind.team-memory-operation/v1", "state": "ok", "result": "recebido", "request_id": "22222222-2222-4222-8222-222222222222", "request_hash": "fded90c8e5a1b4bc47bb1b11cf43e8398b87b0ea885e5beda8ed4d578aa38d6a"}
@@ -204,14 +210,51 @@ O campo `operation` do pedido diz o que fazer:
 
 - **Pedido recebido ainda não é memória do time.** Ele não aparece nas tools nem no índice publicado.
   A revisão virá numa versão futura; até lá, o pedido fica guardado.
-- **Repetir é seguro.** O mesmo pedido responde `igual` e não é gravado de novo, mesmo que o catálogo
-  ou o perfil tenha mudado depois.
+- **Repetir o envio é seguro.** O mesmo pedido responde `igual` e não é gravado de novo, mesmo que o
+  catálogo ou o perfil tenha mudado depois.
 - **Um pedido recusado não fica guardado.** Ele pode ser corrigido, assinado de novo e reenviado com o
   mesmo `request_id`.
 - **O autor é conferido.** A pessoa e a máquina da memória precisam ser as do pedido, e o perfil, o do
   vínculo.
 
 O contrato completo está em `src/orkmind/contracts/team-identity.v1.json`.
+
+## Ler o catálogo do time
+
+Uma memória só pode citar o que está no catálogo. Para saber o que existe nele, a pessoa envia um pedido
+com a operação `catalog.read`, também montado e assinado pelo `ork`, numa versão que tenha essa
+operação. O comando, o login e a máquina são os mesmos do envio:
+
+```bash
+orkmind team-memory request < leitura.json
+```
+
+A resposta sai numa linha só. Aqui ela está quebrada para facilitar a leitura:
+
+```json
+{
+  "schema": "orkmind.team-memory-operation/v1",
+  "state": "ok",
+  "result": "lido",
+  "profile": "builder",
+  "catalog": [
+    {"id": "carrinho", "kind": "component", "title": "Carrinho", "schema": "orkmind.team-memory-catalog-item/v1", "tenant_id": "empresa-exemplo"},
+    {"id": "loja", "kind": "system", "title": "Loja", "schema": "orkmind.team-memory-catalog-item/v1", "tenant_id": "empresa-exemplo"},
+    {"id": "time-alfa", "kind": "team", "title": "Time Alfa", "schema": "orkmind.team-memory-catalog-item/v1", "tenant_id": "empresa-exemplo"}
+  ],
+  "request_id": "33333333-3333-4333-8333-333333333333",
+  "request_hash": "a89c7b8f1516b18b821607d0d3af6002950524b498ecfd186a8925ff873569cd"
+}
+```
+
+- **Qualquer perfil lê o catálogo**, inclusive `reader`. É preciso ter vínculo ativo no time do pedido.
+- **O catálogo vem inteiro.** Ele é um só para a instância e traz os itens de todos os times dela, não
+  só os do time do pedido. Sem itens, `catalog` é uma lista vazia.
+- **Nada é gravado.** O mesmo pedido pode ser repetido e devolve o catálogo daquele momento.
+- **A resposta tem limite de 1.048.576 bytes (1 MiB).** O limite vale para a linha inteira, com todos os
+  campos e a quebra do fim, e não só para os itens. Cada letra acentuada ocupa seis bytes, porque sai
+  escrita como `\u00e9`. Acima do limite, a resposta é só a recusa `memory.catalog.too-large`: o
+  catálogo nunca vem cortado.
 
 ## Preparar a instância da Organização
 
@@ -303,11 +346,11 @@ Organização com `add-reader`. No exemplo, a Ana usa o mesmo nome de login nos 
 | `revoke-member --person P --team T` | Time | Revoga o vínculo com esse time |
 | `add-machine < cadastro.json` | Time | Cadastra a máquina de uma pessoa |
 | `revoke-machine --machine M` | Time | Revoga a máquina em definitivo |
-| `request < pedido.json` | Time | Envia um pedido assinado, com o login da pessoa |
+| `request < pedido.json` | Time | Envia uma memória, lê o catálogo ou confere a identidade, com um pedido assinado e o login da pessoa |
 | `add-reader --login L --person P` | Organização | Cadastra ou reativa quem lê o índice |
 | `add-publisher --login L --team T` | Organização | Permite que o login publique o time |
 | `revoke-publisher --login L --team T` | Organização | Encerra a publicação do time por esse login |
-| `deactivate-person --instance team` ou `organization`, `--person P` | A indicada | Encerra toda leitura da pessoa nessa instância e, no Time, todo envio dela |
+| `deactivate-person --instance team` ou `organization`, `--person P` | A indicada | Encerra toda leitura da pessoa nessa instância e, no Time, todo pedido dela |
 | `publish --team T` | As duas | Publica o índice do time |
 
 Todos começam com `orkmind team-memory`. Eles usam o login de operação da instância, com duas
@@ -351,7 +394,7 @@ também não repetem nenhum trecho do documento recebido.
 Quem não tem vínculo recebe `memory.access.forbidden` tanto para um `id` que existe quanto para um
 que não existe.
 
-### Recusas de máquina e de envio
+### Recusas de máquina e de pedido
 
 Estas recusas são de `add-machine`, `revoke-machine` e `request`. A primeira regra que falha decide o
 código.
@@ -366,7 +409,7 @@ código.
 | `memory.identity.machine-missing` | O pedido não diz a máquina | Montar o pedido de novo |
 | `memory.identity.signature-missing` | O pedido não tem assinatura | Assinar o pedido |
 | `memory.identity.operation-unsupported` | Esta versão não conhece a operação pedida | Atualizar o OrkMind ou corrigir a operação |
-| `memory.identity.person-unknown` | No envio, o login não é de uma pessoa ativa, o que inclui o login de operação. No cadastro, a pessoa da declaração não está incluída ou foi desativada | Incluir a pessoa com `add-person`, ou enviar com o login dela |
+| `memory.identity.person-unknown` | No pedido, o login não é de uma pessoa ativa, o que inclui o login de operação. No cadastro, a pessoa da declaração não está incluída ou foi desativada | Incluir a pessoa com `add-person`, ou usar o login dela |
 | `memory.identity.person-mismatch` | O login é de outra pessoa, ou a pessoa ainda está cadastrada com um id antigo | Usar o login de quem assinou, ou trocar o id com `rename-person` |
 | `memory.identity.machine-unknown` | A máquina não está cadastrada, ou não é desta pessoa | Conferir o id ou cadastrar com `add-machine` |
 | `memory.identity.machine-revoked` | A máquina foi revogada | Criar outra chave na máquina e cadastrá-la |
@@ -378,9 +421,12 @@ código.
 `request` também pode responder:
 
 - `memory.access.forbidden`, quando a pessoa não tem vínculo ativo no time ou o cadastro mudou durante
-  o envio. Depois de conferir o vínculo, o mesmo pedido pode ser reenviado.
-- Um código `memory.record.*`, quando a memória está fora do contrato `orkmind.team-memory/v1`, cita um
-  item que não está no catálogo da instância ou tem autor com perfil `reader`.
+  o pedido. Depois de conferir o vínculo, o mesmo pedido pode ser reenviado.
+- `memory.catalog.too-large`, só em `catalog.read`, quando a resposta passaria de 1.048.576 bytes. Peça
+  à operação que encurte os títulos do catálogo.
+- Um código `memory.record.*`, só em `memory.submit`, quando a memória está fora do contrato
+  `orkmind.team-memory/v1`, cita um item que não está no catálogo da instância ou tem autor com perfil
+  `reader`.
 
 ## Limites desta versão
 
@@ -395,15 +441,17 @@ código.
   Por isso o pedido é guardado inteiro, para a assinatura ser conferida de novo antes da aprovação.
 - **O autor só é conferido no envio.** Nas memórias gravadas pela operação, o campo `author` é o que ela
   gravou.
-- **Não há comando para gravar ou remover memórias do time.**
+- **Não há comando para gravar ou remover memórias do time, nem itens do catálogo.** `catalog.read`
+  só lê. A operação grava os dois com o `TeamMemoryStore`, que não remove nenhum, como em
+  [Preparar a instância do Time](#preparar-a-instância-do-time).
 
 ## Vindo da 0.6.0
 
-A leitura continua funcionando sem mudança. Para receber envios, a instância do Time precisa das
-tabelas de máquinas e de pedidos, e cada pessoa, do id da conta na forja. A da Organização não muda.
-Siga esta ordem:
+A leitura pelas tools do MCP continua funcionando sem mudança. Para receber envios e responder à leitura
+do catálogo, a instância do Time precisa das tabelas de máquinas e de pedidos, e cada pessoa, do id da
+conta na forja e de uma máquina cadastrada. A instância da Organização não muda. Siga esta ordem:
 
-1. Atualize o pacote na máquina da operação e na de quem vai enviar.
+1. Atualize o pacote na máquina da operação e na de quem vai enviar memórias ou ler o catálogo.
 2. Rode `declare` com o login de operação, que precisa ser o dono das tabelas. A resposta é
    `atualizado`, e as memórias, as pessoas e os vínculos ficam como estão. Antes disso, os comandos
    novos respondem `memory.instance.undeclared`.
@@ -423,8 +471,8 @@ Siga esta ordem:
 4. Cadastre as máquinas, como em [Cadastrar a máquina de uma pessoa](#cadastrar-a-máquina-de-uma-pessoa).
 
 Depois do passo 2, use só a versão nova para cadastrar pessoas. Quem for incluído pela CLI 0.6.0 fica
-sem a permissão de enviar. Para corrigir, repita o `add-person` com a versão nova, mesmo que a resposta
-seja `igual`.
+sem a permissão de usar `request`. Para corrigir, repita o `add-person` com a versão nova, mesmo que a
+resposta seja `igual`.
 
 ## Vindo da 0.5.0
 
