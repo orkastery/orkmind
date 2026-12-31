@@ -598,20 +598,15 @@ def test_memory_list_payload_is_closed():
     def request(payload):
         return {**CHECK, "operation": "memory.list", "payload": payload}
 
-    def form_only(document):
-        # D10: a forma já existe, mas a instância ainda não responde à operação.
-        with pytest.raises(ValueError) as refused:
-            read_request(raw_of(document))
-        assert refused.value.args == (UNSUPPORTED,), document["payload"]
-        return conforms(REQUEST_ADAPTER, document), conforms(ADAPTER, document)
-
     # De 1 a 4 importâncias, em qualquer ordem.
     accepted = [
         list(values) for size in range(1, 5) for values in itertools.permutations(IMPORTANCES, size)
     ]
     assert len(accepted) == 64
     for importance in accepted:
-        assert form_only(request({"importance": importance})) == (True, True), importance
+        document = request({"importance": importance})
+        assert read_request(raw_of(document)) == document, importance
+        assert conforms(ADAPTER, document), importance
     refused_values = [
         [],
         ["mandatory", "mandatory"],
@@ -639,7 +634,11 @@ def test_memory_list_payload_is_closed():
         "mandatory",
     ]
     for payload in refused_payloads:
-        assert form_only(request(payload)) == (False, False), payload
+        document = request(payload)
+        with pytest.raises(ValueError) as refused:
+            read_request(raw_of(document))
+        assert refused.value.args == (REQUEST_INVALID,), payload
+        assert not conforms(ADAPTER, document), payload
     # O pedido também é fechado.
     document = request({"importance": ["mandatory"]})
     assert not conforms(REQUEST_ADAPTER, {**document, "extra": None})
@@ -689,7 +688,10 @@ def test_form_limits_and_operations_are_the_ones_of_the_contract():
     )
     operations = [m.model_fields["operation"].annotation for m in models]
     in_the_schema = tuple(v for annotation in operations for v in get_args(annotation))
-    answered = ("identity.check", "memory.submit", "catalog.read", *REVIEW_PAYLOADS)
-    assert in_the_schema == (*answered, "memory.list")
-    # A instância responde a todas, menos `memory.list`, que por enquanto só tem a forma (D10).
-    assert OPERATIONS == answered
+    assert in_the_schema == (
+        *("identity.check", "memory.submit", "catalog.read"),
+        *REVIEW_PAYLOADS,
+        "memory.list",
+    )
+    # A instância responde a todas.
+    assert OPERATIONS == in_the_schema

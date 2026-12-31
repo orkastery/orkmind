@@ -74,6 +74,7 @@ OPERATIONS = (
     "review.refuse",
     "memory.write",
     "profile.change",
+    "memory.list",
 )
 
 MAX_INPUT_BYTES = 262_144
@@ -279,7 +280,6 @@ class ProfileChange(_Request):
     payload: NewProfile
 
 
-# Only the form for now: until it is in `OPERATIONS`, `read_request` refuses it as unsupported.
 class MemoryList(_Request):
     operation: Literal["memory.list"]
     payload: ListedImportances

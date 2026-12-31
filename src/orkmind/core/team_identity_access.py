@@ -1,11 +1,12 @@
-"""Team identity access (RM-121 F3 to F5 of orkastery): signed requests and their machines.
+"""Team identity access (RM-121 F3 to F6a of orkastery): signed requests and their machines.
 
 The same rules serve the PostgreSQL instance and the in-memory one used by the tests. The person
 comes from the login of the connection and has to be the one of the request. A request that is
 received waits for a review and is not team memory: catalog and records stay as they were.
 Architects and Leadership of the team read what waits and decide it, and an approved memory enters
 the team together with the decision. They also write directly what is not mandatory. Anyone else
-reads only what they sent. Leadership also changes the profile of the members of its team.
+reads only what they sent. Leadership also changes the profile of the members of its team. The
+memories in force are for every member of the team, with the proof of their approval.
 
 Machines are registered and revoked only by who operates the instance.
 """
@@ -341,6 +342,17 @@ def _cited_request(
     return next((stored for stored in found if request_hash(stored.request) == cited), found[0])
 
 
+def _whole(stored: MemoryRequest, public_key: str) -> dict[str, Any]:
+    """The whole memory request, its decision and the key that checks its signature."""
+    return {
+        "received_at": stored.received_at,
+        "status": stored.status,
+        "decision": stored.decision,
+        "request": stored.request,
+        "public_key": public_key,
+    }
+
+
 def _review_read(
     instance: ReviewInstance, request: dict[str, Any], sent_hash: str, profile: str
 ) -> dict[str, Any]:
@@ -350,14 +362,7 @@ def _review_read(
     if machine is None:
         # A stored request always has its machine: the profile changed after the request was read.
         raise ValueError("memory.access.forbidden")
-    return {
-        "result": "lido",
-        "received_at": stored.received_at,
-        "status": stored.status,
-        "decision": stored.decision,
-        "request": stored.request,
-        "public_key": machine.public_key,
-    }
+    return {"result": "lido", **_whole(stored, machine.public_key)}
 
 
 def _proves_the_merge(
@@ -497,7 +502,21 @@ def _profile_change(
     return {"result": "atualizado"}
 
 
-_Operation = Callable[[ReviewInstance, dict[str, Any], str, str], dict[str, Any]]
+def _memory_list(
+    instance: ListInstance, request: dict[str, Any], sent_hash: str, profile: str
+) -> dict[str, Any]:
+    """Every profile reads the memories in force in the team. Nothing is stored."""
+    total, found = instance.list_approved_memories(
+        request["person_id"],
+        request["tenant_id"],
+        request["team_id"],
+        request["payload"]["importance"],
+    )
+    items = [_whole(memory, memory.public_key) for memory in found]
+    return {"result": "listado", "total": total, "items": items}
+
+
+_Operation = Callable[[ListInstance, dict[str, Any], str, str], dict[str, Any]]
 
 # The operations that need the review, which an instance declared by a previous version lacks.
 _REVIEW_OPERATIONS: dict[str, _Operation] = {
@@ -516,11 +535,22 @@ _OPERATIONS: dict[str, _Operation] = {
     "memory.submit": _memory_submit,
     "catalog.read": _catalog_read,
     **_REVIEW_OPERATIONS,
+    "memory.list": _memory_list,
 }
 
 
+def _has_operation(instance: ListInstance, operation: str) -> bool:
+    """Whether `declare` already gave this instance what the operation needs.
+
+    Asks only about the operation of the request: the others do not depend on it.
+    """
+    if operation == "memory.list":
+        return instance.has_list()
+    return operation not in _REVIEW_OPERATIONS or instance.has_review()
+
+
 def handle_request(
-    instance: ReviewInstance, tenant_id: str, request: dict[str, Any]
+    instance: ListInstance, tenant_id: str, request: dict[str, Any]
 ) -> dict[str, Any]:
     """Answer a request, or raise ValueError(<reason>): the rules from 7 on, in order.
 
@@ -529,7 +559,7 @@ def handle_request(
     fields that the contract gives to the operations that only read.
     """
     require_instance(instance, TEAM, tenant_id)
-    if request["operation"] in _REVIEW_OPERATIONS and not instance.has_review():
+    if not _has_operation(instance, request["operation"]):
         raise ValueError("memory.instance.undeclared")
     if request["tenant_id"] != tenant_id:
         raise ValueError("memory.instance.tenant-mismatch")
