@@ -41,6 +41,15 @@ _SENT_COLUMNS = (
     "request",
     "request_hash",
 )
+_DECISION_COLUMNS = (
+    "request_id",
+    "decision_request_id",
+    "status",
+    "person_id",
+    "reason",
+    "evidence",
+)
+_RECORD_COLUMNS = ("tenant_id", "id", "team_id", "importance", "record", "content_hash")
 
 
 def _require_identifier(value: object) -> None:
@@ -345,19 +354,15 @@ class TeamOperations(InstanceOperations):
         return found is not None
 
     def _grant_identity(self, login: str) -> None:
-        """What a registered person needs to be identified, to send requests and to read decisions.
+        """What a registered person needs to be identified, to send requests and to review.
 
-        The policies still refuse a request without an active machine and membership. The date of
-        receipt is not among the columns, so the sender does not choose it.
+        Everyone receives the same, and the policies decide by the profile of the moment. The dates
+        are not among the columns, so the sender does not choose them.
         """
         if not self._has_identity():
             return
         self._grant_reading(login, (*_CONTROL_TABLES, *_IDENTITY_TABLES))
-        self.connection.execute(
-            sql.SQL("GRANT INSERT ({}) ON team_memory_requests TO {}").format(
-                sql.SQL(", ").join(map(sql.Identifier, _SENT_COLUMNS)), sql.Identifier(login)
-            )
-        )
+        self._grant_insert(login, "team_memory_requests", _SENT_COLUMNS)
         self.connection.execute(
             sql.SQL("GRANT EXECUTE ON FUNCTION team_memory_request_exists(uuid) TO {}").format(
                 sql.Identifier(login)
@@ -365,6 +370,17 @@ class TeamOperations(InstanceOperations):
         )
         if self._has_review():
             self._grant_reading(login, (_REVIEW_TABLE,))
+            self._grant_insert(login, _REVIEW_TABLE, _DECISION_COLUMNS)
+            self._grant_insert(login, "team_memory_records", _RECORD_COLUMNS)
+
+    def _grant_insert(self, login: str, table: str, columns: tuple[str, ...]) -> None:
+        self.connection.execute(
+            sql.SQL("GRANT INSERT ({}) ON {} TO {}").format(
+                sql.SQL(", ").join(map(sql.Identifier, columns)),
+                sql.Identifier(table),
+                sql.Identifier(login),
+            )
+        )
 
     def add_person(self, login: str, person_id: str) -> str:
         with self._transaction():

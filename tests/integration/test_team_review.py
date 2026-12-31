@@ -1,14 +1,18 @@
 """RM-121 F5 (orkastery): a revisão das memórias do time com PostgreSQL.
 
 O que só o banco prova: a forma dos pedidos guardados, quem lê pedido, decisão e chave por conexão
-direta, e a atualização de uma instância que ainda não tem a revisão.
+direta, quem decide, grava memória e troca perfil por ela, e a atualização de uma instância que
+ainda não tem a revisão.
 """
+
+from contextlib import contextmanager
 
 import pytest
 from psycopg.errors import CheckViolation, InsufficientPrivilege, UniqueViolation
 from psycopg.types.json import Jsonb
 
-from orkmind.core.team_identity import REQUEST_ADAPTER
+from orkmind.core.company_brain import digest
+from orkmind.core.team_identity import REQUEST_ADAPTER, request_hash
 from orkmind.core.team_memory import IMPORTANCES, PROFILES, RECORD_ADAPTER
 from orkmind.store.team_memory_instance import TeamOperations
 from tests.integration.team_memory_databases import disposable_databases
@@ -17,6 +21,7 @@ from tests.integration.test_team_identity import (
     IDENTITY_TABLES,
     OTHER_TEAM,
     PERMISSION,
+    ROW_SECURITY,
     Commands,
     IdentityDatabase,
     exists,
@@ -87,12 +92,24 @@ class ReviewDatabase(IdentityDatabase):
         return request["request_id"]
 
     def decide(self, decided, by, name, status="refused", reason="Repetida.", evidence=None):
-        self.connection.execute(
-            "INSERT INTO team_memory_decisions"
-            " (request_id, decision_request_id, status, person_id, reason, evidence)"
-            " VALUES (%s, %s, %s, %s, %s, %s)",
-            (decided, by, status, self.senders[name].person_id, reason, evidence),
+        insert_decision(
+            self.connection, decided, by, self.senders[name].person_id, status, reason, evidence
         )
+
+    def approve(self, connection, name, number, request, evidence=None):
+        """A pessoa aprova o pedido pela conexão dela: guarda o pedido assinado e a decisão."""
+        payload = {"request_hash": request_hash(request), "evidence": evidence}
+        approval = self.senders[name].submit(
+            request_id=request_id(number), operation="review.approve", payload=payload
+        )
+        assert insert(connection, approval) == 1
+        assert insert_decision(
+            connection,
+            request["request_id"],
+            approval["request_id"],
+            self.senders[name].person_id,
+            evidence=evidence and Jsonb(evidence),
+        ) == 1
 
 
 class OperationsWithoutReview(TeamOperations):
@@ -136,7 +153,7 @@ def structure(connection):
         "SELECT attrelid::regclass::text, attname,"
         " ARRAY(SELECT x::text FROM unnest(attacl) x ORDER BY 1)"
         " FROM pg_attribute WHERE attacl IS NOT NULL"
-        " AND attrelid = 'team_memory_requests'::regclass ORDER BY 1, 2",
+        " AND attrelid::regclass::text LIKE 'team_memory_%' ORDER BY 1, 2",
         "SELECT pg_get_functiondef(oid), ARRAY(SELECT x::text FROM unnest(proacl) x ORDER BY 1)"
         " FROM pg_proc WHERE pronamespace = 'public'::regnamespace ORDER BY 1",
     )
@@ -151,10 +168,65 @@ def conforms(adapter, document):
     return True
 
 
+def answer(connection, function, *values):
+    marks = ", ".join(["%s"] * len(values))
+    [row] = connection.execute(f"SELECT {function}({marks}) AS found", values).fetchall()
+    return row["found"] if isinstance(row, dict) else row[0]
+
+
 def reviews(connection, machine_id):
-    query = "SELECT team_memory_reviews_machine(%s)::text AS found"
-    [row] = connection.execute(query, (machine_id,)).fetchall()
-    return (row["found"] if isinstance(row, dict) else row[0]) == "true"
+    return answer(connection, "team_memory_reviews_machine", machine_id)
+
+
+def record_exists(connection, record_id):
+    return answer(connection, "team_memory_record_exists", record_id)
+
+
+def change_profile(connection, person_id, profile, team_id=TEAM_ID):
+    return answer(connection, "team_memory_change_profile", team_id, person_id, profile)
+
+
+def insert_decision(
+    connection, decided, by, person_id, status="approved", reason=None, evidence=None, **columns
+):
+    """Grava a decisão sem passar pelo serviço."""
+    values = {
+        "request_id": decided,
+        "decision_request_id": by,
+        "status": status,
+        "person_id": person_id,
+        "reason": reason,
+        "evidence": evidence,
+        **columns,
+    }
+    return _insert(connection, "team_memory_decisions", values)
+
+
+def insert_record(connection, record, /, on_conflict="", **columns):
+    """Grava a memória sem passar pelo serviço. `columns` muda a linha sem mudar o registro."""
+    values = {
+        **{key: record[key] for key in ("tenant_id", "id", "team_id", "importance")},
+        "record": Jsonb(record),
+        "content_hash": digest(record),
+        **columns,
+    }
+    return _insert(connection, "team_memory_records", values, on_conflict)
+
+
+def _insert(connection, table, values, on_conflict=""):
+    names, marks = ", ".join(values), ", ".join(f"%({name})s" for name in values)
+    return connection.execute(
+        f"INSERT INTO {table} ({names}) VALUES ({marks}) {on_conflict}", values
+    ).rowcount
+
+
+@contextmanager
+def refused_by_the_database(team, reason=ROW_SECURITY):
+    """O banco recusa o comando, e nada do que está guardado muda."""
+    before = team.rows(REVIEW_TABLES)
+    with pytest.raises(InsufficientPrivilege, match=reason):
+        yield
+    assert team.rows(REVIEW_TABLES) == before
 
 
 @pytest.mark.parametrize("granted", [False, True], ids=["as registered", "with ALL granted"])
@@ -508,3 +580,612 @@ def test_declare_changes_nothing_when_a_stored_request_is_malformed(
     for name, team_id, profile in earlier.memberships():
         operations.add_member(earlier.senders[name].person_id, team_id, profile)
     assert structure(connection) == updated
+
+
+GRANTED = pytest.mark.parametrize(
+    "granted", [False, True], ids=["as registered", "with ALL granted"]
+)
+NOT_REVIEWERS = ("a", "maintainer", "reader", "teamless", "b")
+OTHER_NAME = "github:github.com/9000000000000099"
+
+
+def assert_nothing_changes_or_disappears(team, connection, granted):
+    """Nenhuma linha guardada pode ser alterada ou apagada, nem com toda permissão."""
+    before = team.rows(REVIEW_TABLES)
+    for statement in (
+        "UPDATE team_memory_requests SET request_hash = repeat('0', 64)",
+        "DELETE FROM team_memory_requests",
+        "UPDATE team_memory_decisions SET status = 'approved', reason = NULL",
+        "DELETE FROM team_memory_decisions",
+        "UPDATE team_memory_records SET content_hash = repeat('0', 64)",
+        "DELETE FROM team_memory_records",
+        "UPDATE team_memory_members SET profile = 'leadership'",
+        "UPDATE team_memory_members SET active = true",
+        "DELETE FROM team_memory_members",
+    ):
+        if granted:
+            # Sem regra de alteração, o PostgreSQL não acha linha para alterar.
+            assert connection.execute(statement).rowcount == 0
+        else:
+            with pytest.raises(InsufficientPrivilege, match=PERMISSION):
+                connection.execute(statement)
+    assert team.rows(REVIEW_TABLES) == before
+
+
+@GRANTED
+def test_direct_connection_decides_only_as_reviewer(team, granted):
+    connections = {name: team.connect(name) for name in (*team.senders, "unknown")}
+    if granted:
+        for name in connections:
+            team.grant_all(name)
+    number = iter(range(1, 1000))
+    memory = [team.senders["a"].submit(request_id=request_id(next(number))) for _ in range(3)]
+    for request in memory:
+        assert insert(team.connection, request) == 1
+    first, second, third = memory
+    elsewhere = team.senders["b"].submit(request_id=request_id(next(number)), team_id=OTHER_TEAM)
+    assert insert(team.connection, elsewhere) == 1
+
+    def decision_of(name, request, operation="review.refuse", **changes):
+        payload = {"request_hash": request_hash(request)}
+        payload |= {"reason": "a"} if operation == "review.refuse" else {"evidence": None}
+        return team.senders[name].submit(
+            request_id=request_id(next(number)),
+            **{"operation": operation, "payload": payload, **changes},
+        )
+
+    def decide(name, request, by, status="refused", reason="a", login=None, **columns):
+        person_id = team.senders[name].person_id
+        return insert_decision(
+            connections[login or name],
+            request["request_id"],
+            by["request_id"],
+            **{"person_id": person_id, "status": status, "reason": reason, **columns},
+        )
+
+    # Quem não revisa o time não guarda o pedido de decisão. Se ele já estiver guardado, não decide.
+    outcomes = (("review.refuse", "refused", "a"), ("review.approve", "approved", None))
+    for name in NOT_REVIEWERS:
+        for operation, status, reason in outcomes:
+            by = decision_of(name, first, operation)
+            with refused_by_the_database(team):
+                insert(connections[name], by)
+            assert insert(team.connection, by) == 1
+            with refused_by_the_database(team):
+                decide(name, first, by, status, reason)
+    # Quem lidera outro time e é só Builder neste também não.
+    team.operations.add_member(team.senders["b"].person_id, TEAM_ID, "builder")
+    for operation, status, reason in outcomes:
+        by = decision_of("b", first, operation)
+        with refused_by_the_database(team):
+            insert(connections["b"], by)
+        assert insert(team.connection, by) == 1
+        with refused_by_the_database(team):
+            decide("b", first, by, status, reason)
+    team.operations.revoke_member(team.senders["b"].person_id, TEAM_ID)
+    # O login sem cadastro, com o pedido de quem revisa.
+    by = decision_of("architect", first)
+    with refused_by_the_database(team, ROW_SECURITY if granted else PERMISSION):
+        insert(connections["unknown"], by)
+    assert insert(connections["architect"], by) == 1
+    with refused_by_the_database(team, ROW_SECURITY if granted else PERMISSION):
+        decide("architect", first, by, login="unknown")
+
+    # Só em nome próprio, com o próprio pedido.
+    with refused_by_the_database(team):
+        insert(connections["leadership"], decision_of("architect", first))
+    for person in ("architect", "leadership"):
+        with refused_by_the_database(team):
+            decide(person, first, by, login="leadership")
+    with refused_by_the_database(team):
+        decide("leadership", first, by, login="architect")
+
+    # A decisão diz o que o pedido assinado diz, sobre o pedido que ele cita.
+    approval = decision_of("architect", first, "review.approve")
+    assert insert(connections["architect"], approval) == 1
+    for request, signed, columns in (
+        (first, by, {"status": "approved", "reason": None}),
+        (first, by, {"reason": "Outro motivo."}),
+        (second, by, {}),
+        (first, approval, {}),
+        (second, approval, {"status": "approved", "reason": None}),
+        (first, approval, {"status": "approved", "reason": None, "evidence": Jsonb(MERGE)}),
+    ):
+        with refused_by_the_database(team):
+            decide("architect", request, signed, **columns)
+    # Outro pedido guardado da mesma pessoa não serve de decisão.
+    for operation, payload in (
+        ("memory.submit", None),
+        ("memory.write", None),
+        ("profile.change", {"person_id": PERSON, "profile": "reader"}),
+    ):
+        changes = {"payload": payload} if payload else {}
+        other = team.senders["leadership"].submit(
+            request_id=request_id(next(number)), operation=operation, **changes
+        )
+        assert insert(connections["leadership"], other) == 1
+        for status, reason in (("refused", "a"), ("approved", None)):
+            with refused_by_the_database(team):
+                decide("leadership", first, other, status, reason)
+        # `memory.write` decide só o próprio pedido, e só para aprovar.
+        with refused_by_the_database(team):
+            decide("leadership", other, other)
+    # Só pedido de memória recebe decisão.
+    about_decision = decision_of("architect", by)
+    assert insert(connections["architect"], about_decision) == 1
+    with refused_by_the_database(team):
+        decide("architect", by, about_decision)
+
+    # O pedido de outro time, mesmo citado por quem revisa este e por quem revisa os dois.
+    crossed = decision_of("architect", elsewhere)
+    assert insert(connections["architect"], crossed) == 1
+    with refused_by_the_database(team):
+        decide("architect", elsewhere, crossed)
+    team.operations.add_member(ARCHITECT, OTHER_TEAM, "architect")
+    with refused_by_the_database(team):
+        decide("architect", elsewhere, crossed)
+    team.operations.revoke_member(ARCHITECT, OTHER_TEAM)
+
+    # A mesma conexão deixa de decidir assim que o cadastro muda, e volta quando ele volta.
+    machine = "UPDATE team_memory_machines SET active = %s WHERE person_id = %s"
+    operations, login = team.operations, team.logins["architect"]
+    for end, restore in (
+        (
+            lambda: team.connection.execute(machine, (False, ARCHITECT)),
+            lambda: team.connection.execute(machine, (True, ARCHITECT)),
+        ),
+        (
+            lambda: operations.add_member(ARCHITECT, TEAM_ID, "maintainer"),
+            lambda: operations.add_member(ARCHITECT, TEAM_ID, "architect"),
+        ),
+        (
+            lambda: operations.revoke_member(ARCHITECT, TEAM_ID),
+            lambda: operations.add_member(ARCHITECT, TEAM_ID, "architect"),
+        ),
+        (
+            lambda: operations.deactivate_person(ARCHITECT),
+            lambda: operations.add_person(login, ARCHITECT),
+        ),
+    ):
+        end()
+        with refused_by_the_database(team):
+            insert(connections["architect"], decision_of("architect", first))
+        with refused_by_the_database(team):
+            decide("architect", first, by)
+        restore()
+
+    if not granted:
+        # Quem decide também não escolhe a data.
+        with refused_by_the_database(team, PERMISSION):
+            decide("architect", first, by, decided_at="2020-01-01T00:00:00Z")
+
+    # Arquiteto e Liderança decidem, uma vez por pedido.
+    assert decide("architect", first, by) == 1
+    accepted = decision_of("leadership", second, "review.approve")
+    assert insert(connections["leadership"], accepted) == 1
+    assert decide("leadership", second, accepted, "approved", None) == 1
+    # Quem tem o perfil decide sobre o próprio pedido.
+    own = team.senders["leadership"].submit(request_id=request_id(next(number)))
+    approved_own = decision_of("leadership", own, "review.approve")
+    for request in (own, approved_own):
+        assert insert(connections["leadership"], request) == 1
+    assert decide("leadership", own, approved_own, "approved", None) == 1
+
+    stored = team.rows(["team_memory_decisions"])
+    for name, request in (("architect", second), ("leadership", first), ("architect", first)):
+        for operation, status, reason in outcomes:
+            again = decision_of(name, request, operation)
+            assert insert(connections[name], again) == 1
+            with pytest.raises(UniqueViolation):
+                decide(name, request, again, status, reason)
+    # O mesmo pedido de decisão também não decide outro.
+    with refused_by_the_database(team):
+        decide("architect", third, by)
+    assert team.rows(["team_memory_decisions"]) == stored
+    for name in ("a", "architect", "leadership"):
+        assert_nothing_changes_or_disappears(team, connections[name], granted)
+
+
+@GRANTED
+def test_direct_connection_stores_only_the_approved_record(team, granted):
+    connections = {name: team.connect(name) for name in (*team.senders, "unknown")}
+    if granted:
+        for name in connections:
+            team.grant_all(name)
+    architect, leadership = connections["architect"], connections["leadership"]
+    sender = team.senders["a"]
+
+    def send(number, record_id, **changes):
+        request = sender.submit({"id": record_id}, request_id=request_id(number), **changes)
+        assert insert(team.connection, request) == 1
+        return request
+
+    request = send(1, "aprovada")
+    record = request["payload"]
+    # Sem decisão, a memória não entra por ninguém.
+    for name in team.senders:
+        with refused_by_the_database(team):
+            insert_record(connections[name], record)
+    with refused_by_the_database(team, ROW_SECURITY if granted else PERMISSION):
+        insert_record(connections["unknown"], record)
+
+    # Recusada, também não.
+    turned_down = send(2, "recusada")
+    refusal = team.store(
+        "architect",
+        3,
+        "review.refuse",
+        payload={"request_hash": request_hash(turned_down), "reason": "a"},
+    )
+    team.decide(turned_down["request_id"], refusal, "architect")
+    with refused_by_the_database(team):
+        insert_record(architect, turned_down["payload"])
+
+    # Aprovada, só entra por quem aprovou, igual à do pedido, e com as colunas do registro.
+    team.approve(architect, "architect", 4, request)
+    for name in (*NOT_REVIEWERS, "leadership"):
+        with refused_by_the_database(team):
+            insert_record(connections[name], record)
+    for change in (
+        {"content": "Outro conteúdo."},
+        {"title": "Outro título"},
+        {"id": "outro-id"},
+        {"importance": "low" if record["importance"] != "low" else "medium"},
+        {"layer_tags": [TAG]},
+        {"author": {**record["author"], "profile": "leadership"}},
+        {"extra": "a"},
+    ):
+        with refused_by_the_database(team):
+            insert_record(architect, {**record, **change})
+    for columns in (
+        {"tenant_id": "outra-empresa"},
+        {"team_id": OTHER_TEAM},
+        {"id": "outro-id"},
+        {"importance": "mandatory"},
+        {"content_hash": "a" * 1000},
+    ):
+        with refused_by_the_database(team):
+            insert_record(architect, record, **columns)
+    if not granted:
+        with refused_by_the_database(team, PERMISSION):
+            insert_record(architect, record, updated_at="2020-01-01T00:00:00Z")
+    # Quem aprovou e deixou de revisar também não grava.
+    for end, restore in (
+        (
+            lambda: team.operations.add_member(ARCHITECT, TEAM_ID, "maintainer"),
+            lambda: team.operations.add_member(ARCHITECT, TEAM_ID, "architect"),
+        ),
+        (
+            lambda: team.operations.revoke_member(ARCHITECT, TEAM_ID),
+            lambda: team.operations.add_member(ARCHITECT, TEAM_ID, "architect"),
+        ),
+        (
+            lambda: team.operations.deactivate_person(ARCHITECT),
+            lambda: team.operations.add_person(team.logins["architect"], ARCHITECT),
+        ),
+    ):
+        end()
+        with refused_by_the_database(team):
+            insert_record(architect, record)
+        restore()
+    assert record_exists(architect, "aprovada") is False
+    assert insert_record(architect, record) == 1
+    assert visible(connections["reader"], "team_memory_records", "id") == sorted(
+        [record["id"], sender.submit()["payload"]["id"]]
+    )
+
+    # Nunca no lugar de outra: do mesmo time, de outro time, nem com ON CONFLICT.
+    replacement = send(5, "aprovada", payload={**record, "content": "Outro conteúdo."})
+    team.approve(architect, "architect", 6, replacement)
+    foreign = {**record, "id": "de-outro-time", "team_id": OTHER_TEAM}
+    assert insert_record(team.connection, foreign) == 1
+    hidden = send(7, "de-outro-time")
+    team.approve(architect, "architect", 8, hidden)
+    before = team.rows(REVIEW_TABLES)
+    for wanted in (replacement["payload"], hidden["payload"]):
+        with pytest.raises(UniqueViolation):
+            insert_record(architect, wanted)
+        assert insert_record(architect, wanted, "ON CONFLICT DO NOTHING") == 0
+        with pytest.raises(InsufficientPrivilege):
+            insert_record(
+                architect,
+                wanted,
+                "ON CONFLICT (tenant_id, id) DO UPDATE SET record = EXCLUDED.record",
+            )
+    assert team.rows(REVIEW_TABLES) == before
+
+    # O `id` ocupado é informado só a quem revisa, também quando a memória é de outro time.
+    for name, connection in connections.items():
+        told = name in ("architect", "leadership", "b")
+        for wanted in ("aprovada", "de-outro-time"):
+            assert record_exists(connection, wanted) is told, name
+        assert record_exists(connection, "livre") is False
+    assert "de-outro-time" not in visible(architect, "team_memory_records", "id")
+
+    # `memory.write` vale na hora, numa transação, só para Arquiteto e Liderança.
+    for number, name in enumerate(NOT_REVIEWERS, 20):
+        write = team.senders[name].submit(
+            {"id": f"direta-{name}"}, request_id=request_id(number), operation="memory.write"
+        )
+        with refused_by_the_database(team):
+            insert(connections[name], write)
+        assert insert(team.connection, write) == 1
+        with refused_by_the_database(team):
+            insert_decision(
+                connections[name], write["request_id"], write["request_id"], write["person_id"]
+            )
+        with refused_by_the_database(team):
+            insert_record(connections[name], write["payload"])
+    for number, name in enumerate(("architect", "leadership"), 30):
+        write = team.senders[name].submit(
+            {"id": f"direta-{name}"}, request_id=request_id(number), operation="memory.write"
+        )
+        with connections[name].transaction():
+            assert insert(connections[name], write) == 1
+            decided = (write["request_id"], write["request_id"], write["person_id"])
+            assert insert_decision(connections[name], *decided) == 1
+            assert insert_record(connections[name], write["payload"]) == 1
+        [same_date] = team.connection.execute(
+            "SELECT d.decided_at = r.received_at AS same FROM team_memory_decisions d"
+            " JOIN team_memory_requests r USING (request_id) WHERE r.request_id = %s",
+            (write["request_id"],),
+        ).fetchall()
+        assert same_date["same"] is True
+
+    # Quem aprovou o próprio pedido continua a lê-lo, mas sem o perfil não grava mais a memória.
+    late = team.senders["architect"].submit(
+        {"id": "tardia"}, request_id=request_id(40), operation="memory.write"
+    )
+    assert insert(architect, late) == 1
+    assert insert_decision(architect, late["request_id"], late["request_id"], ARCHITECT) == 1
+    for profile in ("maintainer", "builder", "reader"):
+        team.operations.add_member(ARCHITECT, TEAM_ID, profile)
+        assert late["request_id"] in visible(architect, "team_memory_decisions", "request_id")
+        with refused_by_the_database(team):
+            insert_record(architect, late["payload"])
+    team.operations.add_member(ARCHITECT, TEAM_ID, "architect")
+    assert insert_record(architect, late["payload"]) == 1
+
+    for connection in (architect, leadership, connections["a"]):
+        assert_nothing_changes_or_disappears(team, connection, granted)
+
+
+@GRANTED
+def test_direct_connection_mandatory_needs_evidence(team, granted):
+    connections = {name: team.connect(name) for name in ("architect", "leadership")}
+    if granted:
+        for name in connections:
+            team.grant_all(name)
+    number = iter(range(1, 1000))
+
+    def send(name, record_id, importance, operation="memory.submit"):
+        return team.senders[name].submit(
+            {"id": record_id, "importance": importance},
+            request_id=request_id(next(number)),
+            operation=operation,
+        )
+
+    def approval(name, request, evidence):
+        """O pedido de aprovação guardado pela conexão de quem aprova."""
+        by = team.senders[name].submit(
+            request_id=request_id(next(number)),
+            operation="review.approve",
+            payload={"request_hash": request_hash(request), "evidence": evidence},
+        )
+        assert insert(connections[name], by) == 1
+        return by["request_id"]
+
+    for name, connection in connections.items():
+        person_id = team.senders[name].person_id
+
+        def decide(request, by, evidence=None, connection=connection, person_id=person_id):
+            document = evidence and Jsonb(evidence)
+            return insert_decision(
+                connection, request["request_id"], by, person_id, evidence=document
+            )
+
+        # `memory.write` nunca leva uma obrigatória, nem com evidência ou com o pedido já guardado.
+        write = send(name, f"direta-{name}", "mandatory", "memory.write")
+        with refused_by_the_database(team):
+            insert(connection, write)
+        assert insert(team.connection, write) == 1
+        for evidence in (None, MERGE):
+            with refused_by_the_database(team):
+                decide(write, write["request_id"], evidence)
+            by = approval(name, write, evidence)
+            with refused_by_the_database(team):
+                decide(write, by, evidence)
+        with refused_by_the_database(team):
+            insert_record(connection, write["payload"])
+
+        # `memory.submit` só é aprovado com a evidência que está no pedido de aprovação.
+        request = send("a", f"obrigatoria-{name}", "mandatory")
+        assert insert(team.connection, request) == 1
+        without = approval(name, request, None)
+        for evidence in (None, MERGE):
+            with refused_by_the_database(team):
+                decide(request, without, evidence)
+        proved = approval(name, request, MERGE)
+        for evidence in (None, {**MERGE, "commit": "0" * 40}):
+            with refused_by_the_database(team):
+                decide(request, proved, evidence)
+        with refused_by_the_database(team):
+            insert_record(connection, request["payload"])
+        assert decide(request, proved, MERGE) == 1
+        # O registro continua obrigatório na coluna que as leituras usam.
+        with refused_by_the_database(team):
+            insert_record(connection, request["payload"], importance="low")
+        assert insert_record(connection, request["payload"]) == 1
+
+        # As outras importâncias valem sem evidência, e só sem ela.
+        for importance in ("low", "medium", "important"):
+            request = send("a", f"{importance}-{name}", importance)
+            assert insert(team.connection, request) == 1
+            by = approval(name, request, MERGE)
+            with refused_by_the_database(team):
+                decide(request, by, MERGE)
+            assert decide(request, approval(name, request, None)) == 1
+            write = send(name, f"{importance}-direta-{name}", importance, "memory.write")
+            assert insert(connection, write) == 1
+            assert decide(write, write["request_id"]) == 1
+            for approved in (request, write):
+                assert insert_record(connection, approved["payload"]) == 1
+
+
+def memberships_of(team):
+    """Os vínculos sem a data, com o perfil por pessoa e time."""
+    rows = team.connection.execute(
+        "SELECT person_id, team_id, active, profile FROM team_memory_members"
+    ).fetchall()
+    return {(row["person_id"], row["team_id"]): (row["profile"], row["active"]) for row in rows}
+
+
+@GRANTED
+def test_direct_connection_changes_only_the_profile(team, granted):
+    connections = {name: team.connect(name) for name in (*team.senders, "unknown")}
+    if granted:
+        for name in connections:
+            team.grant_all(name)
+    leadership = connections["leadership"]
+    number = iter(range(1, 1000))
+
+    def request_of(name, team_id=TEAM_ID):
+        return team.senders[name].submit(
+            request_id=request_id(next(number)),
+            team_id=team_id,
+            operation="profile.change",
+            payload={"person_id": PERSON, "profile": "maintainer"},
+        )
+
+    def assert_changes_nothing(name, person_id, profile, team_id=TEAM_ID):
+        before = team.rows(REVIEW_TABLES)
+        assert change_profile(connections[name], person_id, profile, team_id) is False
+        assert team.rows(REVIEW_TABLES) == before
+
+    # Só a Liderança do time guarda o pedido e troca, de outra pessoa ou o próprio perfil.
+    for name in (*NOT_REVIEWERS, "architect"):
+        with refused_by_the_database(team):
+            insert(connections[name], request_of(name))
+        assert_changes_nothing(name, PERSON, "maintainer")
+        assert_changes_nothing(name, team.senders[name].person_id, "leadership")
+    assert_changes_nothing("unknown", PERSON, "maintainer")
+    with refused_by_the_database(team):
+        insert(leadership, request_of("leadership", OTHER_TEAM))
+    assert insert(leadership, request_of("leadership")) == 1
+
+    # Fora do próprio time, sem vínculo ativo ou sem cadastro, nada muda.
+    other_person = team.senders["b"].person_id
+    assert_changes_nothing("leadership", other_person, "reader", OTHER_TEAM)
+    assert_changes_nothing("leadership", other_person, "reader")
+    assert_changes_nothing("leadership", team.senders["teamless"].person_id, "reader")
+    assert_changes_nothing("leadership", OTHER_NAME, "reader")
+    assert_changes_nothing("leadership", PERSON, "maintainer", "time-que-nao-existe")
+    team.operations.revoke_member(MAINTAINER, TEAM_ID)
+    assert_changes_nothing("leadership", MAINTAINER, "builder")
+    before = team.rows(REVIEW_TABLES)
+    with pytest.raises(CheckViolation):
+        change_profile(leadership, PERSON, "owner")
+    assert team.rows(REVIEW_TABLES) == before
+
+    # A pessoa também está em outro time. Muda só o perfil do vínculo pedido, e a data dele.
+    team.operations.add_member(PERSON, OTHER_TEAM, "builder")
+    expected = memberships_of(team)
+    others = [table for table in REVIEW_TABLES if table != "team_memory_members"]
+    untouched = team.rows(others)
+    dates = "SELECT person_id, team_id, updated_at FROM team_memory_members ORDER BY 1, 2"
+    earlier_dates = team.connection.execute(dates).fetchall()
+    for profile in (*PROFILES, PROFILES[-1]):
+        assert change_profile(leadership, PERSON, profile) is True
+        expected[PERSON, TEAM_ID] = (profile, True)
+        assert memberships_of(team) == expected
+    assert team.rows(others) == untouched
+    changed = [
+        (new["person_id"], new["team_id"])
+        for old, new in zip(earlier_dates, team.connection.execute(dates).fetchall(), strict=True)
+        if old != new
+    ]
+    assert changed == [(PERSON, TEAM_ID)]
+
+    # Uma tabela temporária com o mesmo nome não engana a função.
+    connections["reader"].execute(
+        "CREATE TEMP TABLE team_memory_members AS SELECT %s AS person_id, %s AS team_id,"
+        " 'leadership' AS profile, true AS active, now() AS updated_at",
+        (team.senders["reader"].person_id, TEAM_ID),
+    )
+    assert_changes_nothing("reader", PERSON, "reader")
+
+    # Sem a função, ninguém muda, cria nem encerra vínculo.
+    for name in ("leadership", "architect", "a"):
+        assert_nothing_changes_or_disappears(team, connections[name], granted)
+        with refused_by_the_database(team, ROW_SECURITY if granted else PERMISSION):
+            connections[name].execute(
+                "INSERT INTO team_memory_members (person_id, team_id, profile)"
+                " VALUES (%s, %s, 'leadership')",
+                (team.senders["teamless"].person_id, TEAM_ID),
+            )
+
+    # Quem deixa de ser Liderança deixa de trocar, na mesma conexão.
+    operations = team.operations
+    for end, restore in (
+        (
+            lambda: operations.revoke_member(LEADERSHIP, TEAM_ID),
+            lambda: operations.add_member(LEADERSHIP, TEAM_ID, "leadership"),
+        ),
+        (
+            lambda: operations.deactivate_person(LEADERSHIP),
+            lambda: operations.add_person(team.logins["leadership"], LEADERSHIP),
+        ),
+    ):
+        end()
+        assert_changes_nothing("leadership", PERSON, "reader")
+        restore()
+    assert change_profile(leadership, LEADERSHIP, "architect") is True
+    assert_changes_nothing("leadership", LEADERSHIP, "leadership")
+    assert_changes_nothing("leadership", PERSON, "reader")
+
+
+CONTRADICTIONS = {
+    "tenant": lambda team: {"tenant_id": "outra-empresa"},
+    "team": lambda team: {"team_id": OTHER_TEAM},
+    "person": lambda team: {"author": _author(team.senders["a"], person_id=ARCHITECT)},
+    "machine": lambda team: {
+        "author": _author(team.senders["a"], machine_id=team.machine_id("architect"))
+    },
+}
+
+
+@pytest.mark.parametrize("field", CONTRADICTIONS)
+def test_direct_connection_refuses_the_record_of_a_contradictory_request(team, field):
+    """O autor consegue guardar o pedido por conexão direta. Quem revisa os dois times o aprova, e
+    mesmo assim a memória não entra."""
+    member, architect = team.connect("a"), team.connect("architect")
+    team.operations.add_member(ARCHITECT, OTHER_TEAM, "architect")
+    team.grant_all("architect")
+    change = CONTRADICTIONS[field](team)
+    request = team.senders["a"].submit({"id": "contraditoria", **change}, request_id=request_id(1))
+    assert insert(member, request) == 1
+    team.approve(architect, "architect", 2, request)
+    record = request["payload"]
+    for columns in ({}, {"tenant_id": request["tenant_id"], "team_id": request["team_id"]}):
+        with refused_by_the_database(team):
+            insert_record(architect, record, **columns)
+
+    # O mesmo registro sem a contradição entra.
+    coherent = team.senders["a"].submit({"id": "contraditoria"}, request_id=request_id(3))
+    assert insert(member, coherent) == 1
+    team.approve(architect, "architect", 4, coherent)
+    assert insert_record(architect, coherent["payload"]) == 1
+
+
+def test_profile_function_ignores_a_deactivated_person(team):
+    leadership = team.connect("leadership")
+    team.operations.deactivate_person(PERSON)
+    before = team.rows(REVIEW_TABLES)
+    for profile in PROFILES:
+        assert change_profile(leadership, PERSON, profile) is False
+    assert team.rows(REVIEW_TABLES) == before
+    # O vínculo não foi encerrado: a pessoa volta com o perfil que tinha, e a troca funciona.
+    team.operations.add_person(team.logins["a"], PERSON)
+    assert memberships_of(team)[PERSON, TEAM_ID] == ("builder", True)
+    assert change_profile(leadership, PERSON, "maintainer") is True
+    assert memberships_of(team)[PERSON, TEAM_ID] == ("maintainer", True)

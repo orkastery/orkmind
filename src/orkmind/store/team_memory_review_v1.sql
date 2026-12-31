@@ -1,5 +1,5 @@
 -- RM-121 F5 (orkastery): the decisions on the memory requests of a Team instance, the form of every
--- stored request and what Architects and Leadership read to decide.
+-- stored request, what Architects and Leadership read to decide and what they may write.
 -- Runs after team_memory_identity_v1.sql: in the same transaction for a new instance, or alone in
 -- one declared by a previous version. Needs PostgreSQL 14 or newer.
 --
@@ -192,3 +192,124 @@ CREATE FUNCTION team_memory_reviews_machine(wanted text) RETURNS boolean
 
 CREATE POLICY team_memory_machines_review ON team_memory_machines FOR SELECT
     USING (team_memory_reviews_machine(machine_id));
+
+-- The policy of the F3 lets whoever is not a Reader store a request, in its own name and from an
+-- active machine. This one is required beside it, for the operations of the review. Any other
+-- operation goes on to the constraint of the table, which refuses what is not stored.
+CREATE POLICY team_memory_requests_review_insert ON team_memory_requests AS RESTRICTIVE FOR INSERT
+    WITH CHECK (
+        (request ->> 'operation'
+            IN ('memory.write','review.approve','review.refuse','profile.change')) IS NOT TRUE
+        OR EXISTS (
+            SELECT 1 FROM team_memory_members m JOIN team_memory_people p USING (person_id)
+            WHERE m.active AND p.active AND p.login = session_user::text
+                AND p.person_id = team_memory_requests.person_id
+                AND m.team_id = team_memory_requests.team_id
+                AND CASE team_memory_requests.request ->> 'operation'
+                    WHEN 'profile.change' THEN m.profile = 'leadership'
+                    WHEN 'memory.write' THEN m.profile IN ('architect','leadership')
+                        AND team_memory_requests.request #>> '{payload,importance}' <> 'mandatory'
+                    ELSE m.profile IN ('architect','leadership') END
+        )
+    );
+
+-- A decision says what the signed request of who decides says, about a memory request of the same
+-- team. `memory.write` decides only itself. There is no policy to update or delete, and the keys of
+-- the table keep the first decision.
+CREATE POLICY team_memory_decisions_insert ON team_memory_decisions FOR INSERT
+    WITH CHECK (EXISTS (
+        SELECT 1 FROM team_memory_requests r
+        JOIN team_memory_requests d ON d.team_id = r.team_id
+        JOIN team_memory_people p ON p.person_id = d.person_id
+        JOIN team_memory_members m ON m.person_id = p.person_id AND m.team_id = r.team_id
+        JOIN team_memory_machines k ON k.person_id = p.person_id AND k.machine_id = d.machine_id
+        WHERE r.request_id = team_memory_decisions.request_id
+            AND d.request_id = team_memory_decisions.decision_request_id
+            AND p.person_id = team_memory_decisions.person_id
+            AND p.active AND p.login = session_user::text
+            AND m.active AND m.profile IN ('architect','leadership')
+            AND k.active
+            AND r.request ->> 'operation' IN ('memory.submit','memory.write')
+            AND CASE d.request ->> 'operation'
+                WHEN 'memory.write' THEN d.request_id = r.request_id
+                    AND team_memory_decisions.status = 'approved'
+                WHEN 'review.approve' THEN d.request #>> '{payload,request_hash}' = r.request_hash
+                    AND team_memory_decisions.status = 'approved'
+                    AND team_memory_decisions.evidence
+                        IS NOT DISTINCT FROM NULLIF(d.request #> '{payload,evidence}', 'null')
+                WHEN 'review.refuse' THEN d.request #>> '{payload,request_hash}' = r.request_hash
+                    AND team_memory_decisions.status = 'refused'
+                    AND team_memory_decisions.reason = d.request #>> '{payload,reason}'
+                ELSE false END
+            -- Only a mandatory memory has evidence, and it never enters by `memory.write`.
+            AND CASE
+                WHEN team_memory_decisions.status = 'refused' THEN true
+                WHEN r.request #>> '{payload,importance}' = 'mandatory' THEN
+                    r.request ->> 'operation' = 'memory.submit'
+                    AND team_memory_decisions.evidence IS NOT NULL
+                ELSE team_memory_decisions.evidence IS NULL END
+    ));
+
+-- Team memory is the record of an approved request, unchanged, stored by who approved it. A record
+-- that contradicts its request in tenant, team, person or machine would enter in the name of
+-- someone else. There is no policy to update, so it never takes the place of another.
+CREATE POLICY team_memory_records_insert ON team_memory_records FOR INSERT
+    WITH CHECK (
+        tenant_id = (SELECT i.tenant_id FROM team_memory_instance i WHERE i.kind = 'team')
+        AND record ->> 'tenant_id' = tenant_id
+        AND record ->> 'team_id' = team_id
+        AND record ->> 'id' = id
+        AND record ->> 'importance' = importance
+        -- The database does not calculate this hash either.
+        AND content_hash ~ '^[0-9a-f]{64}$'
+        AND EXISTS (
+            SELECT 1 FROM team_memory_decisions d
+            JOIN team_memory_requests r ON r.request_id = d.request_id
+            JOIN team_memory_people p ON p.person_id = d.person_id
+            JOIN team_memory_members m ON m.person_id = p.person_id AND m.team_id = r.team_id
+            WHERE d.status = 'approved'
+                AND p.active AND p.login = session_user::text
+                AND m.active AND m.profile IN ('architect','leadership')
+                AND r.request -> 'payload' = team_memory_records.record
+                AND r.tenant_id = team_memory_records.tenant_id
+                AND r.team_id = team_memory_records.team_id
+                AND r.person_id = team_memory_records.record #>> '{author,person_id}'
+                AND r.machine_id = team_memory_records.record #>> '{author,machine_id}'
+        )
+    );
+
+-- Whether a memory of the instance has the id, also in a team that the caller does not read. Only
+-- Architects and Leadership are told; for anyone else the answer is false. It runs as the owner of
+-- the tables, like the function above, and so does the next one.
+CREATE FUNCTION team_memory_record_exists(wanted text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog
+    RETURN EXISTS (SELECT 1 FROM team_memory_records r WHERE r.id = wanted)
+        AND EXISTS (
+            SELECT 1 FROM team_memory_members m JOIN team_memory_people p USING (person_id)
+            WHERE m.active AND m.profile IN ('architect','leadership')
+                AND p.active AND p.login = session_user::text
+        );
+
+-- Leadership changes the profile of an active membership of its own team, and nothing else of it.
+-- A function, because UPDATE on the table would open its other columns. False when nothing changed:
+-- the caller is not Leadership of the team, or the person is not an active member of it.
+CREATE FUNCTION team_memory_change_profile(wanted_team text, wanted_person text, new_profile text)
+    RETURNS boolean
+    LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog
+    BEGIN ATOMIC
+        WITH changed AS (
+            UPDATE team_memory_members t SET profile = new_profile, updated_at = now()
+            WHERE t.team_id = wanted_team AND t.person_id = wanted_person AND t.active
+                AND EXISTS (
+                    SELECT 1 FROM team_memory_people q
+                    WHERE q.person_id = t.person_id AND q.active
+                )
+                AND EXISTS (
+                    SELECT 1 FROM team_memory_members m JOIN team_memory_people p USING (person_id)
+                    WHERE m.team_id = t.team_id AND m.active AND m.profile = 'leadership'
+                        AND p.active AND p.login = session_user::text
+                )
+            RETURNING 1
+        )
+        SELECT EXISTS (SELECT 1 FROM changed);
+    END;
