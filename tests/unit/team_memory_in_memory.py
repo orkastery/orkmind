@@ -1,4 +1,4 @@
-"""Instâncias do Time e da Organização em memória, só para os testes (RM-121 F2 e F3).
+"""Instâncias do Time e da Organização em memória, só para os testes (RM-121 F2 a F5).
 
 As bases não filtram a leitura nem a gravação por login, ao contrário do PostgreSQL com regra por
 linha. Assim o teste mostra que a recusa vem do serviço.
@@ -9,7 +9,13 @@ from __future__ import annotations
 import copy
 from contextlib import contextmanager
 
-from orkmind.core.team_identity_access import MachineOwner, RegisteredMachine
+from orkmind.core.team_identity_access import (
+    MAX_LISTED,
+    Decision,
+    MachineOwner,
+    MemoryRequest,
+    RegisteredMachine,
+)
 from orkmind.core.team_memory import IMPORTANCES, validate_catalog, validate_record
 from orkmind.core.team_memory_access import InstanceDeclaration
 
@@ -65,6 +71,12 @@ class InMemoryTeamDatabase(InMemoryDatabase):
         self.operators: set[str] = set()
         self.machines: dict[str, dict] = {}
         self.requests: dict[str, dict] = {}
+        # A revisão: se `declare` já a deu, a data de cada pedido, as decisões e a hora da base.
+        self.has_review = True
+        self.received_at: dict[str, str] = {}
+        self.decisions: dict[str, tuple[Decision, str]] = {}
+        self.now = "2026-12-29T12:00:05Z"
+        self.in_review: set[str] = set()
 
     def put_catalog(self, items: list[dict]) -> None:
         self.catalog = validate_catalog(items)
@@ -166,6 +178,108 @@ class InMemoryTeamInstance(InMemoryInstance):
             "request": copy.deepcopy(request),
             "request_hash": request_hash,
         }
+        self._database.received_at[request["request_id"]] = self._database.now
+        return True
+
+    def has_review(self) -> bool:
+        return self._database.has_review
+
+    @contextmanager
+    def review_transaction(self, request_id: str):
+        database = self._database
+        written = ("requests", "received_at", "decisions", "records", "members")
+        previous = {name: copy.deepcopy(getattr(database, name)) for name in written}
+        assert request_id not in database.in_review
+        database.in_review.add(request_id)
+        try:
+            yield
+        except BaseException:
+            vars(database).update(previous)
+            raise
+        finally:
+            database.in_review.remove(request_id)
+
+    def _memory_requests(self, person_id: str, team_id: str, profile: str) -> list[MemoryRequest]:
+        """Os pedidos de memória do time, do mais antigo para o mais novo, de qualquer pessoa."""
+        database = self._database
+        if person_id not in database.active_people or profile != self.active_profile(
+            person_id, team_id
+        ):
+            raise ValueError("memory.access.forbidden")
+        found = []
+        for request_id, stored in database.requests.items():
+            request = stored["request"]
+            if request["team_id"] != team_id or request["operation"] not in (
+                "memory.submit",
+                "memory.write",
+            ):
+                continue
+            status, answered = "pending", None
+            if request_id in database.decisions:
+                decision, decided_at = database.decisions[request_id]
+                status = decision.status
+                answered = {
+                    "person_id": decision.person_id,
+                    "decided_at": decided_at,
+                    "reason": decision.reason,
+                    "evidence": decision.evidence,
+                }
+            received_at = database.received_at[request_id]
+            found.append(
+                MemoryRequest(stored["request_hash"], received_at, status, request, answered)
+            )
+        return copy.deepcopy(
+            sorted(found, key=lambda stored: (stored.received_at, stored.request["request_id"]))
+        )
+
+    def list_memory_requests(
+        self, person_id: str, team_id: str, profile: str, scope: str
+    ) -> tuple[int, list[MemoryRequest]]:
+        found = self._memory_requests(person_id, team_id, profile)
+        if scope == "team":
+            found = [stored for stored in found if stored.status == "pending"]
+        else:
+            found = [s for s in reversed(found) if s.request["person_id"] == person_id]
+        for stored in found:
+            del stored.request["payload"]["content"]
+        return len(found), found[:MAX_LISTED]
+
+    def find_memory_requests(
+        self, person_id: str, team_id: str, profile: str, request_hash: str
+    ) -> list[MemoryRequest]:
+        found = self._memory_requests(person_id, team_id, profile)
+        return [stored for stored in found if stored.request_hash == request_hash]
+
+    def _write_review(self) -> None:
+        assert self._database.in_review, "gravação fora da transação da revisão"
+
+    def store_decision(self, decision: Decision) -> bool:
+        self._write_review()
+        if decision.request_id in self._database.decisions:
+            return False
+        self._database.decisions[decision.request_id] = (
+            copy.deepcopy(decision),
+            self._database.now,
+        )
+        return True
+
+    def record_exists(self, record_id: str) -> bool:
+        return record_id in self._database.records
+
+    def store_record(self, record: dict) -> bool:
+        self._write_review()
+        if record["id"] in self._database.records:
+            return False
+        self._database.records[record["id"]] = copy.deepcopy(record)
+        return True
+
+    def change_profile(self, team_id: str, person_id: str, profile: str) -> bool:
+        self._write_review()
+        if person_id not in self._database.active_people or not self.active_profile(
+            person_id, team_id
+        ):
+            return False
+        self._database.add_member(person_id, team_id, profile)
         return True
 
     def operates(self) -> bool:

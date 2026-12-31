@@ -63,7 +63,7 @@ REVIEW_REFUSALS = (
 
 # The operations the instance answers. The schema already has the six of the review, and each one
 # enters here together with its answer; until then it is `memory.identity.operation-unsupported`.
-OPERATIONS = ("identity.check", "memory.submit", "catalog.read")
+OPERATIONS = ("identity.check", "memory.submit", "catalog.read", "review.list", "review.read")
 
 MAX_INPUT_BYTES = 262_144
 # The document itself is the first level.

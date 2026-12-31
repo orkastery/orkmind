@@ -3,6 +3,7 @@
 The same rules serve the PostgreSQL instance and the in-memory one used by the tests. The person
 comes from the login of the connection and has to be the one of the request. A request that is
 received waits for a review and is not team memory: catalog and records stay as they were.
+Architects and Leadership of the team read what waits; anyone else reads only what they sent.
 
 Machines are registered and revoked only by who operates the instance.
 """
@@ -24,10 +25,13 @@ from orkmind.core.team_memory import PROFILES, validate_record
 from orkmind.core.team_memory_access import TEAM, DeclaredInstance, require_instance
 
 OPERATION_SCHEMA = "orkmind.team-memory-operation/v1"
-# The whole line of the answer of `catalog.read`, with its line break, as it is written.
+# The whole line of an answer, with its line break, as it is written. `catalog.read` is refused
+# above it, and the largest `review.list` and `review.read` are below it.
 MAX_ANSWER_BYTES = 1_048_576
 # How many requests `review.list` shows. Its total also counts the others.
 MAX_LISTED = 50
+# The profiles that decide what becomes memory of the team.
+_REVIEWERS = ("architect", "leadership")
 _MACHINE_ID: TypeAdapter[str] = TypeAdapter(MachineId)
 # How the endpoint of a comment starts in each forge.
 _ENDPOINT_ROOT = {"github": "repos/", "gitlab": "projects/"}
@@ -221,27 +225,102 @@ def _catalog_read(
     return answer
 
 
+def _listed(stored: MemoryRequest) -> dict[str, Any]:
+    """An item of `review.list`: what identifies the memory, without its content."""
+    record = stored.request["payload"]
+    return {
+        "request_hash": stored.request_hash,
+        "received_at": stored.received_at,
+        "status": stored.status,
+        "person_id": stored.request["person_id"],
+        **{field: record[field] for field in ("title", "importance", "context", "layer_tags")},
+        "decision": stored.decision,
+    }
+
+
+def _review_list(
+    instance: ReviewInstance, request: dict[str, Any], sent_hash: str, profile: str
+) -> dict[str, Any]:
+    """Rule 16: `team` is only for who reviews, and `own` for every profile. Nothing is stored."""
+    scope = request["payload"]["scope"]
+    if scope == "team" and profile not in _REVIEWERS:
+        raise ValueError("memory.access.profile-forbidden")
+    total, found = instance.list_memory_requests(
+        request["person_id"], request["team_id"], profile, scope
+    )
+    return {"result": "listado", "total": total, "items": [_listed(stored) for stored in found]}
+
+
+def _cited_request(
+    instance: ReviewInstance, request: dict[str, Any], profile: str
+) -> MemoryRequest:
+    """Rule 17. The memory request of this team with the hash that the payload cites.
+
+    One of another person is unknown to who does not review. Whoever writes without the service may
+    store a false hash, so the request that has it when it is calculated again comes first.
+    """
+    cited = request["payload"]["request_hash"]
+    found = [
+        stored
+        for stored in instance.find_memory_requests(
+            request["person_id"], request["team_id"], profile, cited
+        )
+        if profile in _REVIEWERS or stored.request["person_id"] == request["person_id"]
+    ]
+    if not found:
+        raise ValueError("memory.review.request-unknown")
+    return next((stored for stored in found if request_hash(stored.request) == cited), found[0])
+
+
+def _review_read(
+    instance: ReviewInstance, request: dict[str, Any], sent_hash: str, profile: str
+) -> dict[str, Any]:
+    """Rule 17, then the whole request and the key that checks its signature. Nothing is stored."""
+    stored = _cited_request(instance, request, profile)
+    machine = instance.machine(stored.request["person_id"], stored.request["machine_id"])
+    if machine is None:
+        # A stored request always has its machine: the profile changed after the request was read.
+        raise ValueError("memory.access.forbidden")
+    return {
+        "result": "lido",
+        "received_at": stored.received_at,
+        "status": stored.status,
+        "decision": stored.decision,
+        "request": stored.request,
+        "public_key": machine.public_key,
+    }
+
+
+_Operation = Callable[[ReviewInstance, dict[str, Any], str, str], dict[str, Any]]
+
+# The operations that need the review, which an instance declared by a previous version lacks.
+_REVIEW_OPERATIONS: dict[str, _Operation] = {
+    "review.list": _review_list,
+    "review.read": _review_read,
+}
+
 # The only place that knows what each operation does. A new operation enters here and in the
 # models of `team_identity`.
-_OPERATIONS: dict[
-    str, Callable[[RequestInstance, dict[str, Any], str, str], dict[str, Any]]
-] = {
+_OPERATIONS: dict[str, _Operation] = {
     "identity.check": _identity_check,
     "memory.submit": _memory_submit,
     "catalog.read": _catalog_read,
+    **_REVIEW_OPERATIONS,
 }
 
 
 def handle_request(
-    instance: RequestInstance, tenant_id: str, request: dict[str, Any]
+    instance: ReviewInstance, tenant_id: str, request: dict[str, Any]
 ) -> dict[str, Any]:
-    """Answer a request, or raise ValueError(<reason>): rules 7 to 18, in order.
+    """Answer a request, or raise ValueError(<reason>): the rules from 7 on, in order.
 
     `request` comes from `read_request`, which applied rules 1 to 6. `tenant_id` is the one
-    configured for the connection. Returns `result`, `request_id` and `request_hash`, and also
-    `profile` in `identity.check`, and `profile` and `catalog` in `catalog.read`.
+    configured for the connection. Returns `result`, `request_id` and `request_hash`, and also the
+    fields that the contract gives to the operations that only read.
     """
     require_instance(instance, TEAM, tenant_id)
+    if request["operation"] in _REVIEW_OPERATIONS and not instance.has_review():
+        raise ValueError("memory.instance.undeclared")
     if request["tenant_id"] != tenant_id:
         raise ValueError("memory.instance.tenant-mismatch")
     person_id = instance.active_person()
