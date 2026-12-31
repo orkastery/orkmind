@@ -6,10 +6,17 @@ próprio banco aplica fica em `tests/integration/test_team_list.py`.
 
 import copy
 import itertools
+import json
+from contextlib import nullcontext
 
 import pytest
+from click.testing import CliRunner
 
+from orkmind.cli import team_memory as commands
+from orkmind.cli.main import cli
+from orkmind.core import team_identity_access
 from orkmind.core.team_identity import OPERATIONS, request_hash
+from orkmind.core.team_identity_access import operation_line
 from orkmind.core.team_memory import IMPORTANCES, PROFILES
 from orkmind.core.team_memory_access import ORGANIZATION, TEAM, InstanceDeclaration
 from tests.unit.team_memory_in_memory import InMemoryTeamInstance
@@ -17,10 +24,20 @@ from tests.unit.test_team_identity_service import (
     TEAM_ID,
     TENANT,
     assert_refused,
+    login_of,
     received,
+    refused,
     send,
 )
-from tests.unit.test_team_review import OTHER_TEAM, PEOPLE, Review, merge_of, request_id
+from tests.unit.test_team_review import (
+    OTHER_TEAM,
+    PEOPLE,
+    REVIEWERS,
+    UNKNOWN,
+    Review,
+    merge_of,
+    request_id,
+)
 
 UNDECLARED = "memory.instance.undeclared"
 
@@ -213,6 +230,77 @@ def test_first_fifty_and_the_total(team):
     assert team.in_force(importance=["low"]) == (1, [low])
 
 
+LIMIT = 1_048_576
+# O maior conteúdo da F1 com o caractere que mais ocupa na resposta: 12 bytes cada um.
+LARGEST = "\U0001f600" * 20_000
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r\n"], ids=["one byte", "two bytes"])
+def test_line_fits_the_limit_without_cutting_a_memory(team, monkeypatch, line_break):
+    """Pelo comando `request`, com o limite de verdade, nos bytes que saem."""
+    monkeypatch.setattr(team_identity_access.os, "linesep", line_break)
+    monkeypatch.setattr(commands, "configured_tenant", lambda: TENANT)
+    monkeypatch.setattr(commands, "team_connection", nullcontext)
+    monkeypatch.setattr(
+        commands,
+        "PostgresRequestInstance",
+        lambda _: team.database.connect(login_of(PEOPLE["reader"])),
+    )
+    request = team.list_request()
+
+    def as_written(line):
+        assert line.count(b"\n") == 1 and line.endswith(b"}\n")
+        return line.replace(b"\n", line_break.encode())
+
+    def output():
+        """Quantos bytes o sistema escreve e a resposta que está neles."""
+        result = CliRunner().invoke(cli, ["team-memory", "request"], input=json.dumps(request))
+        assert (result.exit_code, result.stderr) == (0, "")
+        return len(as_written(result.stdout_bytes)), json.loads(result.stdout_bytes)
+
+    def size_with(answer, items):
+        return len(as_written(operation_line(**{**answer, "items": items}).encode()))
+
+    # Da mais nova para a mais antiga: quatro das maiores, a que muda de tamanho e uma pequena.
+    small = team.approved(at_second(0), content="x")
+    largest = [team.approved(at_second(10 + number), content=LARGEST) for number in range(4)]
+    largest.reverse()
+
+    def with_content(content):
+        """Troca a quinta memória por outra que só difere no conteúdo."""
+        if "memoria-ajustada" in team.database.records:
+            team.database.remove_record("memoria-ajustada")
+        return team.approved(at_second(5), id="memoria-ajustada", content=content)
+
+    # Com espaço, vêm as seis.
+    shortest = with_content("x")
+    written, answer = output()
+    whole = answer.pop("items")
+    assert [item["request"] for item in whole] == [*largest, shortest, small]
+    assert (answer["total"], written <= LIMIT) == (6, True)
+    del answer["schema"]
+
+    # Falta isto para que as cinco primeiras ocupem o limite inteiro.
+    missing = LIMIT - size_with(answer, whole[:5])
+    emojis, letters = divmod(missing, 12)
+    exact = "x" + LARGEST[:emojis] + "x" * letters
+
+    fifth = with_content(exact)
+    written, answer = output()
+    assert written == LIMIT
+    assert [item["request"] for item in answer["items"]] == [*largest, fifth]
+    assert answer["total"] == 6
+
+    # Um byte a mais: ela não vem, nem a pequena depois dela, que caberia.
+    with_content(exact + "x")
+    written, answer = output()
+    assert answer["items"] == whole[:4]
+    assert answer["total"] == 6
+    del answer["schema"]
+    assert written == size_with(answer, whole[:4])
+    assert size_with(answer, [*whole[:4], whole[5]]) <= LIMIT
+
+
 def test_same_memory_is_listed_once(team):
     """Quem opera a base apaga a memória, e outro pedido com o mesmo registro é aprovado."""
     first, second, third = (team.submit("builder", id="memoria-repetida") for _ in range(3))
@@ -324,3 +412,114 @@ def test_instance_without_the_operation_keeps_the_others(team, monkeypatch):
     database.has_list = True
     same_second = sorted((to_approve, written), key=request_hash)
     assert team.in_force() == (3, [*same_second, kept])
+
+
+# As regras 1 a 14, na ordem do contrato: (regra, o que está errado, motivo).
+RULES = [
+    (1, "schema", "memory.identity.request-invalid"),
+    (2, "person missing", "memory.identity.person-missing"),
+    (3, "machine missing", "memory.identity.machine-missing"),
+    (4, "signature missing", "memory.identity.signature-missing"),
+    (5, "operation", "memory.identity.operation-unsupported"),
+    (6, "payload", "memory.identity.request-invalid"),
+    (7, "undeclared", UNDECLARED),
+    (7, "kind", "memory.instance.kind-mismatch"),
+    (7, "instance tenant", "memory.instance.tenant-mismatch"),
+    (7, "no list", UNDECLARED),
+    (8, "request tenant", "memory.instance.tenant-mismatch"),
+    (9, "no person", "memory.identity.person-unknown"),
+    (10, "other person", "memory.identity.person-mismatch"),
+    (11, "no machine", "memory.identity.machine-unknown"),
+    (12, "revoked", "memory.identity.machine-revoked"),
+    (13, "signature", "memory.identity.signature-invalid"),
+    (14, "no membership", "memory.access.forbidden"),
+]
+
+
+@pytest.mark.parametrize(
+    "first", range(len(RULES) + 1), ids=[*(f"{rule} {name}" for rule, name, _ in RULES), "none"]
+)
+def test_first_failing_rule_decides_the_refusal(team, monkeypatch, first):
+    """Em cada caso, a regra e todas as seguintes que se aplicam falham ao mesmo tempo."""
+    stored = team.approved(at_second(0))
+    wrong = {name for _, name, _ in RULES[first:]}
+    database, sender = team.database, team.senders["reader"]
+    login, machine_id = login_of(sender.person_id), sender.machine["machine_id"]
+
+    database.has_list = "no list" not in wrong
+    kind = ORGANIZATION if "kind" in wrong else TEAM
+    tenant = "outra-empresa" if "instance tenant" in wrong else TENANT
+    database.declaration = None if "undeclared" in wrong else InstanceDeclaration(kind, tenant)
+    if "no person" in wrong:
+        del database.logins[login]
+    elif "other person" in wrong:
+        database.logins[login] = PEOPLE["builder"]
+    if "no machine" in wrong:
+        # Cadastrada, mas para outra pessoa.
+        database.put_machine({**sender.machine, "person_id": PEOPLE["builder"]})
+    if "revoked" in wrong:
+        database.revoke_machine(machine_id)
+    if "no membership" in wrong:
+        database.revoke_member(sender.person_id, TEAM_ID)
+
+    request = sender.check(
+        operation="memory.forget" if "operation" in wrong else "memory.list",
+        payload={"importance": [] if "payload" in wrong else list(IMPORTANCES)},
+        tenant_id="empresa-do-pedido" if "request tenant" in wrong else TENANT,
+    )
+    if "signature" in wrong:
+        request["created_at"] = "2026-12-28T23:59:59Z"
+    for field, name in (
+        ("person_id", "person missing"),
+        ("machine_id", "machine missing"),
+        ("signature", "signature missing"),
+    ):
+        if name in wrong:
+            del request[field]
+    if "schema" in wrong:
+        request["schema"] = "orkmind.team-identity-request/v2"
+
+    if first == len(RULES):
+        answer = send(database, request, login)
+        assert (answer["total"], answer["items"][0]["request"]) == (1, stored)
+        return
+
+    def not_read(self, *args):
+        raise AssertionError("a recusa vem antes de ler qualquer memória")
+
+    monkeypatch.setattr(InMemoryTeamInstance, "list_approved_memories", not_read)
+    before = copy.deepcopy(vars(database))
+    refused(RULES[first][2], send, database, request, login)
+    assert vars(database) == before
+
+
+def test_review_read_stays_as_it_was(team):
+    """`memory.list` mostra a memória a todos. `review.read`, só ao autor e a quem revisa."""
+    in_force = [
+        team.written(at_second(30), "architect"),
+        team.approved(at_second(20), "maintainer"),
+        team.approved(at_second(10), "builder"),
+    ]
+    waiting, unwanted = team.submit("builder"), team.submit("maintainer")
+    team.answers("recusado", team.refusal("architect", unwanted))
+
+    def assert_reads(name, reviews=False):
+        items = send(team.database, team.list_request(name))["items"]
+        assert [item["request"] for item in items] == in_force, name
+        for request in (*in_force, waiting, unwanted):
+            if not reviews and request["person_id"] != PEOPLE[name]:
+                refused(UNKNOWN, team.read, name, request)
+                continue
+            answer = team.read(name, request)
+            assert answer["request"] == request
+            if request in in_force:
+                # O item da lista tem os mesmos campos desta resposta.
+                item = items[in_force.index(request)]
+                assert {field: answer[field] for field in item} == item
+
+    for name in PROFILES:
+        assert_reads(name, reviews=name in REVIEWERS)
+    # O perfil é o de agora: quem passa a Leitor continua lendo só o que enviou.
+    for name in ("builder", "architect"):
+        team.database.add_member(PEOPLE[name], TEAM_ID, "reader")
+        assert_reads(name)

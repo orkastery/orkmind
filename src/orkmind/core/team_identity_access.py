@@ -34,7 +34,8 @@ from orkmind.core.team_memory_access import TEAM, DeclaredInstance, require_inst
 
 OPERATION_SCHEMA = "orkmind.team-memory-operation/v1"
 # The whole line of an answer, with its line break, as it is written. `catalog.read` is refused
-# above it, and the largest `review.list` and `review.read` are below it.
+# above it, `memory.list` brings only the first memories that fit, and the largest `review.list`
+# and `review.read` are below it.
 MAX_ANSWER_BYTES = 1_048_576
 # How many requests `review.list` shows, and how many memories `memory.list` does at most. The
 # total of each also counts the others.
@@ -263,6 +264,12 @@ def _with_request(
     return {**answer, "request_id": request["request_id"], "request_hash": sent_hash}
 
 
+def _fits(answer: dict[str, Any], request: dict[str, Any], sent_hash: str) -> bool:
+    """Whether the whole line of this answer is within the limit."""
+    line = operation_line("ok", **_with_request(answer, request, sent_hash))
+    return _written_bytes(line) <= MAX_ANSWER_BYTES
+
+
 def _identity_check(
     instance: RequestInstance, request: dict[str, Any], sent_hash: str, profile: str
 ) -> dict[str, Any]:
@@ -289,8 +296,7 @@ def _catalog_read(
     """
     catalog = instance.list_catalog(request["tenant_id"])
     answer = {"result": "lido", "profile": profile, "catalog": catalog}
-    line = operation_line("ok", **_with_request(answer, request, sent_hash))
-    if _written_bytes(line) > MAX_ANSWER_BYTES:
+    if not _fits(answer, request, sent_hash):
         raise ValueError("memory.catalog.too-large")
     return answer
 
@@ -505,15 +511,24 @@ def _profile_change(
 def _memory_list(
     instance: ListInstance, request: dict[str, Any], sent_hash: str, profile: str
 ) -> dict[str, Any]:
-    """Every profile reads the memories in force in the team. Nothing is stored."""
+    """Every profile reads the memories in force in the team. Nothing is stored.
+
+    Each memory comes whole or does not come. The first one that does not fit in the answer ends
+    the list, even when a later one would fit, and `total` still counts all of them.
+    """
     total, found = instance.list_approved_memories(
         request["person_id"],
         request["tenant_id"],
         request["team_id"],
         request["payload"]["importance"],
     )
-    items = [_whole(memory, memory.public_key) for memory in found]
-    return {"result": "listado", "total": total, "items": items}
+    answer: dict[str, Any] = {"result": "listado", "total": total, "items": []}
+    for memory in found:
+        longer = {**answer, "items": [*answer["items"], _whole(memory, memory.public_key)]}
+        if not _fits(longer, request, sent_hash):
+            break
+        answer = longer
+    return answer
 
 
 _Operation = Callable[[ListInstance, dict[str, Any], str, str], dict[str, Any]]
