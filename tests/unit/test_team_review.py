@@ -10,13 +10,27 @@ from contextlib import nullcontext
 
 import pytest
 from click.testing import CliRunner
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from orkmind.cli import team_memory as commands
 from orkmind.cli.main import cli
-from orkmind.core.team_identity import REQUEST_ADAPTER, read_request, request_hash
-from orkmind.core.team_identity_access import Decision, handle_request
+from orkmind.core.company_brain import digest
+from orkmind.core.team_identity import (
+    REQUEST_ADAPTER,
+    machine_id_of,
+    mandatory_document,
+    read_request,
+    request_hash,
+    signed_text,
+)
+from orkmind.core.team_identity_access import Decision, handle_request, operation_line
 from orkmind.core.team_memory import PROFILES
-from orkmind.core.team_memory_access import ORGANIZATION, TEAM, InstanceDeclaration
+from orkmind.core.team_memory_access import (
+    ORGANIZATION,
+    TEAM,
+    InstanceDeclaration,
+    list_team_records,
+)
 from tests.unit.team_memory_in_memory import InMemoryTeamDatabase, InMemoryTeamInstance
 from tests.unit.test_team_identity_service import (
     CATALOG,
@@ -46,6 +60,10 @@ PEOPLE = {
 }
 REVIEWERS = ("architect", "leadership")
 UNKNOWN = "memory.review.request-unknown"
+DECIDED = "memory.review.already-decided"
+INVALID = "memory.review.request-invalid"
+MISMATCH = "memory.review.evidence-mismatch"
+SIGNATURE = "memory.identity.signature-invalid"
 
 # O exemplo da página do contrato: a memória obrigatória do autor e o item dela na lista.
 EXAMPLE = {
@@ -99,6 +117,42 @@ EXAMPLE_ITEM = {
     "decision": None,
 }
 
+# A aprovação do exemplo, assinada com o par "TEST 2" da RFC 8032, que é público.
+APPROVER = "github:github.com/9000000000000002"
+APPROVER_KEY = "MCowBQYDK2VwAyEAPUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw="
+APPROVER_SEED = "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"
+APPROVAL = {
+    "schema": "orkmind.team-identity-request/v1",
+    "request_id": "55555555-5555-4555-8555-555555555555",
+    "tenant_id": TENANT,
+    "team_id": TEAM_ID,
+    "person_id": APPROVER,
+    "machine_id": "ed25519:deb2ded39dc26fce0e6085b6fc34bf6b5941913bbfe2ea614113cff9e004c170",
+    "operation": "review.approve",
+    "created_at": "2026-12-29T15:00:00Z",
+    "payload": {
+        "request_hash": EXAMPLE_ITEM["request_hash"],
+        "evidence": {
+            "forge": "github",
+            "host": "github.com",
+            "id": 42,
+            "endpoint": "repos/empresa-exemplo/rede/pulls/42",
+            "commit": "1f0e2d3c4b5a69788796a5b4c3d2e1f001234567",
+            "merged_by": APPROVER,
+            "sha256": "5c35709a89a26610377502c5f4f2da922bec2e61d7a1cd47c351bb31311a4505",
+        },
+    },
+    "signature": (
+        "mvkakYGGWzDe2NO3XFyfYkCBNMTI6Lvjk8ac+sHgdFEuGua+RyQxMBfA7P+Rw2VALg4+7LESuHZz4ZXW/vsuDg=="
+    ),
+}
+
+
+def merge_of(request, **changes):
+    """A evidência do merge do PR deste pedido, com as mudanças."""
+    evidence = APPROVAL["payload"]["evidence"]
+    return {**evidence, "sha256": digest(mandatory_document(request)), **changes}
+
 
 def request_id(number):
     return f"00000000-0000-4000-8000-{number:012}"
@@ -137,6 +191,52 @@ class Review:
     def record(self, decision):
         with self.database.connect("login-seed").review_transaction(decision.request_id):
             assert self.database.connect("login-seed").store_decision(decision)
+
+    def submit(self, name, **record):
+        """Um pedido novo, enviado pelo serviço, com um `id` de memória só dele."""
+        number = next(self._numbers)
+        record = {"id": f"memoria-{number}", **record}
+        profile = self.database.members[(PEOPLE[name], TEAM_ID)]
+        request = self.senders[name].submit(
+            record, {"profile": profile}, request_id=request_id(number)
+        )
+        assert send(self.database, request) == received(request)
+        return request
+
+    def approval(self, name, request, evidence=None, **changes):
+        wanted = request if isinstance(request, str) else request_hash(request)
+        return self.senders[name].check(
+            operation="review.approve",
+            payload={"request_hash": wanted, "evidence": evidence},
+            **{"request_id": request_id(next(self._numbers)), **changes},
+        )
+
+    def refusal(self, name, request, reason="Repetida.", **changes):
+        wanted = request if isinstance(request, str) else request_hash(request)
+        return self.senders[name].check(
+            operation="review.refuse",
+            payload={"request_hash": wanted, "reason": reason},
+            **{"request_id": request_id(next(self._numbers)), **changes},
+        )
+
+    def answers(self, result, request):
+        assert send(self.database, request) == received(request, result)
+
+    def refuses(self, reason, request):
+        """A recusa não muda nada do que está guardado."""
+        before = copy.deepcopy(vars(self.database))
+        refused(reason, send, self.database, request)
+        assert vars(self.database) == before
+
+    def memories(self, name="builder"):
+        """As memórias do time, pela ferramenta da F2."""
+        instance = self.database.connect(login_of(PEOPLE[name]))
+        _, records = list_team_records(instance, TENANT, TEAM_ID)
+        return {record["id"]: record for record in records}
+
+    def status(self, request):
+        decision = self.database.decisions.get(request["request_id"])
+        return decision[0].status if decision else "pending"
 
     def ask(self, name, operation, team_id=TEAM_ID, **payload):
         return self.senders[name].check(operation=operation, team_id=team_id, payload=payload)
@@ -376,6 +476,8 @@ def test_missing_review_is_refused_with_the_declaration(review):
     for operation, payload in (
         ("review.list", {"scope": "own"}),
         ("review.read", {"request_hash": "0" * 64}),
+        ("review.approve", {"request_hash": "0" * 64, "evidence": None}),
+        ("review.refuse", {"request_hash": "0" * 64, "reason": "Repetida."}),
     ):
         request = review.ask("builder", operation, **payload)
         assert_refused(undeclared, database, request)
@@ -392,6 +494,306 @@ def test_missing_review_is_refused_with_the_declaration(review):
             database.declaration, before = declared, database.declaration
             assert_refused(reason, database, request)
             database.declaration = before
+
+
+def test_low_medium_and_important_wait_for_the_approval(review):
+    expected = {}
+    for importance in ("low", "medium", "important"):
+        # Quem revisa também pode enviar por `memory.submit` e aprovar a própria memória.
+        for author in ("builder", "maintainer", "architect", "leadership"):
+            for reviewer in REVIEWERS:
+                request = review.submit(author, importance=importance)
+                unwanted = review.submit(author, importance=importance)
+                assert review.memories() == expected
+                for name in set(PROFILES) - set(REVIEWERS):
+                    for decision in (review.approval, review.refusal):
+                        review.refuses("memory.access.profile-forbidden", decision(name, request))
+                review.answers("recusado", review.refusal(reviewer, unwanted))
+                assert review.memories() == expected
+                review.answers("aprovado", review.approval(reviewer, request))
+                # Entra sem mudança, e todo membro do time a lê.
+                expected[request["payload"]["id"]] = request["payload"]
+                assert all(review.memories(name) == expected for name in PROFILES)
+                assert (review.status(request), review.status(unwanted)) == ("approved", "refused")
+    assert len(expected) == 3 * 4 * 2
+
+
+def test_mandatory_waits_for_the_merge_evidence(review):
+    expected = {}
+    for author in ("builder", "maintainer", "architect", "leadership"):
+        for reviewer in REVIEWERS:
+            # O merge pode ser de outra conta da mesma forja.
+            for merged_by in (PEOPLE[reviewer], "github:github.com/77"):
+                request = review.submit(author, importance="mandatory")
+                evidence = merge_of(request, merged_by=merged_by)
+                review.refuses("memory.review.merge-required", review.approval(reviewer, request))
+                for name in set(PROFILES) - set(REVIEWERS):
+                    review.refuses(
+                        "memory.access.profile-forbidden", review.approval(name, request, evidence)
+                    )
+                assert review.memories() == expected
+                review.answers("aprovado", review.approval(reviewer, request, evidence))
+                expected[request["payload"]["id"]] = request["payload"]
+                assert review.memories() == expected
+                # A evidência fica guardada para conferência, e o autor a lê.
+                assert review.read(author, request)["decision"] == {
+                    "person_id": PEOPLE[reviewer],
+                    "decided_at": review.database.now,
+                    "reason": None,
+                    "evidence": evidence,
+                }
+    # Recusar não depende do merge.
+    request = review.submit("builder", importance="mandatory")
+    review.answers("recusado", review.refusal("architect", request, "Não vale mais."))
+    assert review.memories() == expected
+    assert review.read("builder", request)["decision"]["reason"] == "Não vale mais."
+
+
+def test_signed_examples_of_the_contract():
+    """Tudo o que a página do contrato escreve sobre os exemplos dela."""
+    approver = Sender(APPROVER)
+    approver._private = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(APPROVER_SEED))
+    machine_id = machine_id_of(APPROVER_KEY)
+    assert machine_id == APPROVAL["machine_id"]
+    approver.machine = {
+        **MACHINE,
+        "person_id": APPROVER,
+        "machine_id": machine_id,
+        "public_key": APPROVER_KEY,
+    }
+    database = team_database(MACHINE, approver.machine)
+    database.add_member(APPROVER, TEAM_ID, "leadership")
+    reader = database.connect(login_of(PERSON))
+
+    assert approver.sign(APPROVAL) == APPROVAL
+    contract, document = signed_text(APPROVAL).decode().split("\n")
+    assert contract == "orkmind.team-identity/v1"
+    assert json.loads(document) == {k: v for k, v in APPROVAL.items() if k != "signature"}
+    assert mandatory_document(EXAMPLE) == {
+        "schema": "orkmind.team-memory-mandatory/v1",
+        "tenant_id": TENANT,
+        "team_id": TEAM_ID,
+        **{k: EXAMPLE_ITEM[k] for k in ("title", "importance", "context", "layer_tags")},
+        "request_hash": EXAMPLE_ITEM["request_hash"],
+    }
+    evidence = APPROVAL["payload"]["evidence"]
+    assert digest(mandatory_document(EXAMPLE)) == evidence["sha256"]
+
+    assert send(database, EXAMPLE) == received(EXAMPLE)
+    before = copy.deepcopy(vars(database))
+    # Outro valor de forma válida em cada campo, sem assinar de novo.
+    changes = [{"request_hash": "0" * 64}] + [
+        {"evidence": {**evidence, **change}}
+        for change in (
+            {"forge": "gitlab"},
+            {"host": "outro.example.com"},
+            {"id": 43},
+            {"endpoint": "repos/empresa-exemplo/rede/pulls/43"},
+            {"commit": "0" * 40},
+            {"merged_by": PERSON},
+            {"sha256": "0" * 64},
+        )
+    ]
+    assert len(changes) == 1 + len(evidence)
+    for change in changes:
+        changed = {**APPROVAL, "payload": {**APPROVAL["payload"], **change}}
+        assert_refused(SIGNATURE, database, changed)
+    without = {**APPROVAL, "payload": {**APPROVAL["payload"], "evidence": None}}
+    assert_refused(SIGNATURE, database, without)
+    assert_refused("memory.review.merge-required", database, approver.sign(without))
+    assert vars(database) == before
+    assert list_team_records(reader, TENANT, TEAM_ID)[1] == []
+
+    assert json.loads(operation_line("ok", **send(database, APPROVAL))) == {
+        "schema": "orkmind.team-memory-operation/v1",
+        "state": "ok",
+        "result": "aprovado",
+        "request_id": "55555555-5555-4555-8555-555555555555",
+        "request_hash": "e0c278291660a90da53c7a2f3e9f2be6dff2f0a573b57ce7da836a2c34478dfc",
+    }
+    assert list_team_records(reader, TENANT, TEAM_ID)[1] == [EXAMPLE["payload"]]
+
+
+def test_evidence_has_to_match_the_request(review):
+    gitlab = {"forge": "gitlab", "endpoint": "projects/empresa-exemplo%2Frede/merge_requests/42"}
+    elsewhere = "outro.example.com"
+    request = review.submit("builder", importance="mandatory")
+    another = review.submit("builder", importance="mandatory")
+    mismatches = [
+        # Uma evidência coerente, só que de outra forja ou de outro host.
+        {**gitlab, "merged_by": "gitlab:github.com/77"},
+        {"host": elsewhere, "merged_by": f"github:{elsewhere}/77"},
+        # Um campo de cada vez.
+        {"forge": "gitlab"},
+        {"host": elsewhere},
+        {"merged_by": f"github:{elsewhere}/77"},
+        {"merged_by": "gitlab:github.com/77"},
+        {"id": 43},
+        {"id": 2},
+        {"endpoint": "repos/empresa-exemplo/rede/pulls/43"},
+        {"endpoint": "repos/empresa-exemplo/rede/pulls/142"},
+        {"endpoint": gitlab["endpoint"]},
+        {"sha256": digest(mandatory_document(another))},
+        {"sha256": request_hash(request)},
+    ]
+    for change in mismatches:
+        review.refuses(MISMATCH, review.approval("architect", request, merge_of(request, **change)))
+    # Só a obrigatória tem evidência, mesmo que ela confira com o pedido.
+    for importance in ("low", "medium", "important"):
+        other = review.submit("builder", importance=importance)
+        review.refuses(MISMATCH, review.approval("architect", other, merge_of(other)))
+    assert review.memories() == {}
+    review.answers("aprovado", review.approval("architect", request, merge_of(request)))
+
+    # No GitLab, a conta de quem assina e a de quem fez o merge são do host dele.
+    host = "gitlab.example.com:8443"
+    signer = review.senders["gitlab"] = Sender(f"gitlab:{host}/12")
+    review.database.add_person(login_of(signer.person_id), signer.person_id)
+    review.database.add_member(signer.person_id, TEAM_ID, "architect")
+    review.database.put_machine(signer.machine)
+    evidence = merge_of(another, **gitlab, host=host, merged_by=f"gitlab:{host}/13")
+    review.refuses(MISMATCH, review.approval("gitlab", another, merge_of(another)))
+    review.refuses(MISMATCH, review.approval("architect", another, evidence))
+    review.answers("aprovado", review.approval("gitlab", another, evidence))
+
+
+def test_repeated_hash_does_not_divert_the_decision(review):
+    """D5: uma linha gravada sem o serviço repete o hash de um pedido que ainda vai chegar."""
+    for number, decision in enumerate(("aprovado", "recusado")):
+        for already_refused in (False, True):
+            record = {"id": f"verdadeira-{number}-{already_refused}"}
+            true = review.senders["builder"].submit(
+                record, request_id=request_id(2000 + 2 * number + already_refused)
+            )
+            early = "2026-12-01T00:00:00Z"
+            false = review.store("maintainer", early, stored_hash=request_hash(true))
+            # Sozinha, a falsa não é aprovada. Recusada, ela também não atrapalha a verdadeira.
+            review.refuses(INVALID, review.approval("architect", true))
+            if already_refused:
+                review.answers("recusado", review.refusal("architect", true))
+            before = review.status(false)
+
+            assert send(review.database, true) == received(true)
+            decide = review.approval if decision == "aprovado" else review.refusal
+            review.answers(decision, decide("leadership", true))
+            assert review.status(true) == ("approved" if decision == "aprovado" else "refused")
+            assert review.status(false) == before
+            assert (record["id"] in review.memories()) is (decision == "aprovado")
+            # A próxima decisão com esse hash continua sendo sobre a verdadeira.
+            for again in (review.approval, review.refusal):
+                review.refuses(DECIDED, again("architect", true))
+    assert all(name.startswith("verdadeira-0-") for name in review.memories())
+
+
+def test_contradictory_stored_request_is_not_approved(review):
+    """D9: assinado e com o hash certo, só que o registro diz outra coisa que o pedido."""
+    other = review.senders["maintainer"]
+    contradictions = {
+        "tenant": ({"tenant_id": "outra-empresa"}, {}),
+        "team": ({"team_id": OTHER_TEAM}, {}),
+        "person": ({}, {"person_id": other.person_id}),
+        "machine": ({}, {"machine_id": other.machine["machine_id"]}),
+    }
+    for importance in ("low", "mandatory"):
+        for field, (record, author) in contradictions.items():
+            record = {"id": f"{field}-{importance}", "importance": importance, **record}
+            request = review.store("builder", record=record, author=author)
+            # `memory.submit` a recusa. Só uma gravação sem o serviço a deixa guardada.
+            again = {**request, "request_id": request_id(3000)}
+            refused_by_submit = (
+                "memory.record.tenant-mismatch"
+                if field == "tenant"
+                else "memory.identity.author-mismatch"
+            )
+            review.refuses(refused_by_submit, review.senders["builder"].sign(again))
+
+            evidence = merge_of(request) if importance == "mandatory" else None
+            for name in REVIEWERS:
+                review.refuses(INVALID, review.approval(name, request, evidence))
+            assert review.status(request) == "pending"
+            # Quem revisa ainda a tira da lista.
+            review.answers("recusado", review.refusal("architect", request))
+    assert review.memories() == {}
+
+
+def test_stored_request_is_checked_again(review):
+    """Regra 19: a assinatura e o hash do que ficou guardado, com a chave cadastrada."""
+    signed = review.senders["builder"].submit(request_id=request_id(4000))
+    changed = {**signed, "payload": {**signed["payload"], "content": "Mudado sem assinar."}}
+    instance = review.database.connect(login_of(PERSON))
+    assert instance.store_request(changed, request_hash(changed))
+    review.refuses(INVALID, review.approval("architect", changed))
+    wrong_hash = review.store("builder", stored_hash="1" * 64)
+    review.refuses(INVALID, review.approval("architect", "1" * 64))
+    for request, wanted in ((changed, changed), (wrong_hash, "1" * 64)):
+        review.answers("recusado", review.refusal("architect", wanted))
+        assert review.status(request) == "refused"
+
+    # Revogar a máquina ou desativar o autor depois do envio não muda o pedido.
+    request = review.submit("builder")
+    review.database.revoke_machine(request["machine_id"])
+    review.database.deactivate_person(PERSON)
+    review.answers("aprovado", review.approval("architect", request))
+    assert review.memories("reader") == {request["payload"]["id"]: request["payload"]}
+
+
+def test_record_is_checked_again_before_it_enters(review):
+    """Regras 20 e 23: o catálogo é o de agora, e nenhuma memória toma o lugar de outra.
+
+    A obrigatória vai sem evidência, que é a regra seguinte.
+    """
+    request = review.submit("builder", importance="mandatory")
+    catalog = review.database.catalog
+    review.database.catalog = [item for item in catalog if item["kind"] != "component"]
+    review.refuses("memory.record.context-not-in-catalog", review.approval("architect", request))
+    review.database.catalog = catalog
+    # O `id` ocupado, inclusive por uma memória de outro time, que quem aprova não lê.
+    for team_id in (TEAM_ID, OTHER_TEAM):
+        other = {**request["payload"], "team_id": team_id, "title": "A que já valia"}
+        review.database.put_record(other)
+        review.refuses("memory.review.record-exists", review.approval("architect", request))
+        assert review.database.records == {other["id"]: other}
+        review.database.remove_record(other["id"])
+    review.answers("aprovado", review.approval("architect", request, merge_of(request)))
+
+
+def test_decision_is_final_and_can_be_repeated(review):
+    for decide, result in ((review.approval, "aprovado"), (review.refusal, "recusado")):
+        request = review.submit("builder")
+        decision = decide("architect", request)
+        review.answers(result, decision)
+        # A repetição não grava nada, nem depois de a pessoa perder o perfil.
+        after = copy.deepcopy(vars(review.database))
+        review.answers("igual", decision)
+        assert vars(review.database) == after
+        review.database.add_member(PEOPLE["architect"], TEAM_ID, "reader")
+        review.answers("igual", decision)
+        review.database.add_member(PEOPLE["architect"], TEAM_ID, "architect")
+        for again in (review.approval, review.refusal):
+            review.refuses(DECIDED, again("leadership", request))
+        # O mesmo `request_id` com outro pedido, e o de outra pessoa.
+        for name in ("architect", "leadership"):
+            other = review.refusal(name, request, "Outra.", request_id=decision["request_id"])
+            review.refuses("memory.identity.request-conflict", other)
+
+
+@pytest.mark.parametrize(
+    ("method", "reason"),
+    [
+        ("store_request", "memory.instance.unavailable"),
+        ("store_decision", DECIDED),
+        ("store_record", "memory.review.record-exists"),
+    ],
+)
+def test_write_that_loses_the_race_undoes_everything(review, method, reason, monkeypatch):
+    """Outra gravação chega depois das regras. Nada do que esta já gravou fica."""
+    request = review.submit("builder")
+    approval = review.approval("architect", request)
+    with monkeypatch.context() as patch:
+        patch.setattr(InMemoryTeamInstance, method, lambda self, *args: False)
+        review.refuses(reason, approval)
+    # O `request_id` continua livre.
+    review.answers("aprovado", approval)
 
 
 LIMIT = 1_048_576

@@ -28,6 +28,7 @@ CONTRACT_ID = "orkmind.team-identity/v1"
 MACHINE_SCHEMA = "orkmind.team-identity-machine/v1"
 REGISTRATION_SCHEMA = "orkmind.team-identity-registration/v1"
 REQUEST_SCHEMA = "orkmind.team-identity-request/v1"
+MANDATORY_SCHEMA = "orkmind.team-memory-mandatory/v1"
 
 # Every `memory.identity.*` refusal of the contract: the registration ones, then the request ones.
 REFUSALS = (
@@ -63,7 +64,15 @@ REVIEW_REFUSALS = (
 
 # The operations the instance answers. The schema already has the six of the review, and each one
 # enters here together with its answer; until then it is `memory.identity.operation-unsupported`.
-OPERATIONS = ("identity.check", "memory.submit", "catalog.read", "review.list", "review.read")
+OPERATIONS = (
+    "identity.check",
+    "memory.submit",
+    "catalog.read",
+    "review.list",
+    "review.read",
+    "review.approve",
+    "review.refuse",
+)
 
 MAX_INPUT_BYTES = 262_144
 # The document itself is the first level.
@@ -309,6 +318,20 @@ def signed_text(document: dict[str, Any]) -> bytes:
 def request_hash(request: dict[str, Any]) -> str:
     """The digest of the request without `signature` and without the contract line."""
     return digest(_unsigned(request))
+
+
+def mandatory_document(request: dict[str, Any]) -> dict[str, Any]:
+    """The document of the pull request of a mandatory memory, from its `memory.submit`.
+
+    The evidence of the merge has its digest. Every orkastery user of the company reads it, so it
+    has no content, author, record id or `request_id`.
+    """
+    fields = ("tenant_id", "team_id", "title", "importance", "context", "layer_tags")
+    return {
+        "schema": MANDATORY_SCHEMA,
+        **{field: request["payload"][field] for field in fields},
+        "request_hash": request_hash(request),
+    }
 
 
 def signature_matches(document: dict[str, Any], public_key: str) -> bool:

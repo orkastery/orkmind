@@ -3,7 +3,8 @@
 The same rules serve the PostgreSQL instance and the in-memory one used by the tests. The person
 comes from the login of the connection and has to be the one of the request. A request that is
 received waits for a review and is not team memory: catalog and records stay as they were.
-Architects and Leadership of the team read what waits; anyone else reads only what they sent.
+Architects and Leadership of the team read what waits and decide it, and an approved memory enters
+the team together with the decision. Anyone else reads only what they sent.
 
 Machines are registered and revoked only by who operates the instance.
 """
@@ -20,7 +21,12 @@ from typing import Any, Protocol
 from pydantic import TypeAdapter, ValidationError
 
 from orkmind.core.company_brain import digest
-from orkmind.core.team_identity import MachineId, request_hash, signature_matches
+from orkmind.core.team_identity import (
+    MachineId,
+    mandatory_document,
+    request_hash,
+    signature_matches,
+)
 from orkmind.core.team_memory import PROFILES, validate_record
 from orkmind.core.team_memory_access import TEAM, DeclaredInstance, require_instance
 
@@ -33,7 +39,7 @@ MAX_LISTED = 50
 # The profiles that decide what becomes memory of the team.
 _REVIEWERS = ("architect", "leadership")
 _MACHINE_ID: TypeAdapter[str] = TypeAdapter(MachineId)
-# How the endpoint of a comment starts in each forge.
+# How the endpoint of a comment or of a pull request starts in each forge.
 _ENDPOINT_ROOT = {"github": "repos/", "gitlab": "projects/"}
 
 
@@ -48,6 +54,16 @@ def _written_bytes(line: str) -> int:
     `operation_line` is only ASCII: each character is one byte.
     """
     return len(line.removesuffix("\n")) + len(os.linesep)
+
+
+def _of_the_forge(evidence: dict[str, Any], person_id: str) -> bool:
+    """Whether the evidence is of the forge and host of the person, and its endpoint of its id."""
+    endpoint: str = evidence["endpoint"]
+    return (
+        person_id.rpartition("/")[0] == f"{evidence['forge']}:{evidence['host']}"
+        and endpoint.startswith(_ENDPOINT_ROOT[evidence["forge"]])
+        and endpoint.rpartition("/")[2] == str(evidence["id"])
+    )
 
 
 @dataclass(frozen=True)
@@ -170,6 +186,27 @@ def _already_received(instance: RequestInstance, request: dict[str, Any], sent_h
     return True
 
 
+def _store_new(instance: RequestInstance, request: dict[str, Any], sent_hash: str) -> bool:
+    """Store the request. False when this same one arrived after rule 15 was checked."""
+    if instance.store_request(request, sent_hash):
+        return True
+    if _already_received(instance, request, sent_hash):
+        return False
+    # Neither stored nor found: never say it was received.
+    raise ValueError("memory.instance.unavailable")
+
+
+def _names_the_sender(record: dict[str, Any], request: dict[str, Any]) -> bool:
+    """Whether the record is of the tenant, team, person and machine of the request."""
+    author = record["author"]
+    return (record["tenant_id"], record["team_id"], author["person_id"], author["machine_id"]) == (
+        request["tenant_id"],
+        request["team_id"],
+        request["person_id"],
+        request["machine_id"],
+    )
+
+
 def _with_request(
     answer: dict[str, Any], request: dict[str, Any], sent_hash: str
 ) -> dict[str, Any]:
@@ -191,23 +228,11 @@ def _memory_submit(
     if _already_received(instance, request, sent_hash):
         return {"result": "igual"}
     record = validate_record(request["payload"], instance.list_catalog(request["tenant_id"]))
-    author = record["author"]
-    if (record["tenant_id"], record["team_id"], author["person_id"], author["machine_id"]) != (
-        request["tenant_id"],
-        request["team_id"],
-        request["person_id"],
-        request["machine_id"],
-    ):
+    if not _names_the_sender(record, request):
         raise ValueError("memory.identity.author-mismatch")
-    if author["profile"] != profile:
+    if record["author"]["profile"] != profile:
         raise ValueError("memory.identity.profile-mismatch")
-    if instance.store_request(request, sent_hash):
-        return {"result": "recebido"}
-    # The id arrived after rule 15 was checked.
-    if _already_received(instance, request, sent_hash):
-        return {"result": "igual"}
-    # Neither stored nor found: never say it was received.
-    raise ValueError("memory.instance.unavailable")
+    return {"result": "recebido" if _store_new(instance, request, sent_hash) else "igual"}
 
 
 def _catalog_read(
@@ -291,12 +316,91 @@ def _review_read(
     }
 
 
+def _proves_the_merge(
+    evidence: dict[str, Any], request: dict[str, Any], stored: dict[str, Any]
+) -> bool:
+    """Whether the evidence is of the forge of who signs and of the document of this memory."""
+    document_hash: str = evidence["sha256"]
+    return (
+        _of_the_forge(evidence, request["person_id"])
+        and _of_the_forge(evidence, evidence["merged_by"])
+        and document_hash == digest(mandatory_document(stored))
+    )
+
+
+def _approved_record(
+    instance: ReviewInstance, request: dict[str, Any], stored: MemoryRequest
+) -> dict[str, Any]:
+    """Rules 19, 20 and 23 to 25: the record that becomes team memory, as it was sent."""
+    sent = stored.request
+    machine = instance.machine(sent["person_id"], sent["machine_id"])
+    if machine is None:
+        # As in `review.read`: the profile changed after the request was read.
+        raise ValueError("memory.access.forbidden")
+    # Checked again because whoever writes without the service may store anything of the right
+    # form. The record that contradicts its request would enter in the name of someone else.
+    if not (
+        request_hash(sent) == request["payload"]["request_hash"]
+        and signature_matches(sent, machine.public_key)
+        and _names_the_sender(sent["payload"], sent)
+    ):
+        raise ValueError("memory.review.request-invalid")
+    record = validate_record(sent["payload"], instance.list_catalog(request["tenant_id"]))
+    if instance.record_exists(record["id"]):
+        raise ValueError("memory.review.record-exists")
+    evidence = request["payload"]["evidence"]
+    mandatory = record["importance"] == "mandatory"
+    if mandatory and evidence is None:
+        raise ValueError("memory.review.merge-required")
+    if evidence is not None and not (mandatory and _proves_the_merge(evidence, request, sent)):
+        raise ValueError("memory.review.evidence-mismatch")
+    return record
+
+
+def _decide(
+    instance: ReviewInstance, request: dict[str, Any], sent_hash: str, profile: str
+) -> dict[str, Any]:
+    """Rules 15 to 20 and 23 to 25, then the request, its decision and the approved memory.
+
+    All in one transaction: a refusal leaves the memory request pending and the id free.
+    """
+    approves = request["operation"] == "review.approve"
+    with instance.review_transaction(request["request_id"]):
+        # Before the profile: a later change of it does not refuse what was already decided.
+        if _already_received(instance, request, sent_hash):
+            return {"result": "igual"}
+        if profile not in _REVIEWERS:
+            raise ValueError("memory.access.profile-forbidden")
+        stored = _cited_request(instance, request, profile)
+        if stored.status != "pending":
+            raise ValueError("memory.review.already-decided")
+        record = _approved_record(instance, request, stored) if approves else None
+        if not _store_new(instance, request, sent_hash):
+            return {"result": "igual"}
+        decision = Decision(
+            request_id=stored.request["request_id"],
+            decision_request_id=request["request_id"],
+            status="approved" if approves else "refused",
+            person_id=request["person_id"],
+            reason=request["payload"].get("reason"),
+            evidence=request["payload"].get("evidence"),
+        )
+        # Another decision, or another memory with the id, may have arrived after the rules above.
+        if not instance.store_decision(decision):
+            raise ValueError("memory.review.already-decided")
+        if record is not None and not instance.store_record(record):
+            raise ValueError("memory.review.record-exists")
+    return {"result": "aprovado" if approves else "recusado"}
+
+
 _Operation = Callable[[ReviewInstance, dict[str, Any], str, str], dict[str, Any]]
 
 # The operations that need the review, which an instance declared by a previous version lacks.
 _REVIEW_OPERATIONS: dict[str, _Operation] = {
     "review.list": _review_list,
     "review.read": _review_read,
+    "review.approve": _decide,
+    "review.refuse": _decide,
 }
 
 # The only place that knows what each operation does. A new operation enters here and in the
@@ -377,15 +481,8 @@ def _require_operator(instance: MachineRegistry, tenant_id: str) -> None:
 
 def _evidence_matches(machine: dict[str, Any], evidence: dict[str, Any]) -> bool:
     """Whether the comment is of the forge and host of the person and holds this declaration."""
-    account_root = machine["person_id"].rpartition("/")[0]
-    endpoint: str = evidence["endpoint"]
     declaration_hash: str = evidence["sha256"]
-    return (
-        account_root == f"{evidence['forge']}:{evidence['host']}"
-        and endpoint.startswith(_ENDPOINT_ROOT[evidence["forge"]])
-        and endpoint.rpartition("/")[2] == str(evidence["id"])
-        and declaration_hash == digest(machine)
-    )
+    return _of_the_forge(evidence, machine["person_id"]) and declaration_hash == digest(machine)
 
 
 def _already_registered(instance: MachineRegistry, machine: dict[str, Any]) -> bool:
