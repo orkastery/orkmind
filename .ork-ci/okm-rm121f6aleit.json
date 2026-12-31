@@ -1,0 +1,933 @@
+{
+  "schema": "ork.ci-bundle/v1",
+  "thread": "okm-rm121f6aleit",
+  "branch": "ork/okm-rm121f6aleit-full",
+  "base": "main",
+  "claims": [
+    {
+      "id": "C1",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_list.py",
+      "alegacao": "Os exemplos assinados do contrato da leitura recebem a resposta escrita nele.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_list.py::test_signed_examples_of_the_contract"
+      ],
+      "criadoEm": "2026-12-31T18:33:16.010Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C2",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/fixtures/team-list-v1.json",
+      "alegacao": "O corpus team-list-v1.json é o do ork, byte a byte.",
+      "negativa": false,
+      "verificar": [
+        "echo '077b785afb7df77b1156e730ce2270ce124596e3e017c8c06eeb1ed9e7628928  tests/fixtures/team-list-v1.json' | sha256sum -c -"
+      ],
+      "criadoEm": "2026-12-31T18:33:16.480Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C3",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_list.py",
+      "alegacao": "Cada caso do corpus da leitura dá a resposta dele e não muda a instância.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_list.py::test_cases_of_the_corpus"
+      ],
+      "criadoEm": "2026-12-31T18:33:16.948Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C4",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_list.py",
+      "alegacao": "Os cinco perfis com vínculo ativo recebem a mesma lista de memory.list.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_list.py::test_every_profile_receives_the_same_list"
+      ],
+      "criadoEm": "2026-12-31T18:33:17.415Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C5",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_list.py",
+      "alegacao": "memory.list só traz memória do time do pedido, na importância pedida, vinda de pedido approved e igual ao registro dele.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_list.py::test_only_approved_and_unchanged_memories_enter"
+      ],
+      "criadoEm": "2026-12-31T18:33:17.870Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C6",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_list.py",
+      "alegacao": "memory.list ordena da aprovação mais nova para a mais antiga e, no mesmo segundo, pelo request_hash crescente.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_list.py::test_newest_approval_first_and_hash_in_the_same_second"
+      ],
+      "criadoEm": "2026-12-31T18:33:18.344Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C7",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_list.py",
+      "alegacao": "Com mais de 50 memórias, memory.list traz as 50 primeiras da ordem, e total conta todas.",
+      "negativa": true,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_list.py::test_first_fifty_and_the_total"
+      ],
+      "criadoEm": "2026-12-31T18:33:18.829Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C8",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_list.py",
+      "alegacao": "A linha de memory.list tem no máximo 1.048.576 bytes com a quebra do fim, e cada memória vem inteira ou não vem.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_list.py::test_line_fits_the_limit_without_cutting_a_memory"
+      ],
+      "criadoEm": "2026-12-31T18:33:19.329Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C9",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_list.py",
+      "alegacao": "Com dois pedidos aprovados do mesmo registro, memory.list traz a memória uma vez, pela aprovação mais nova.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_list.py::test_same_memory_is_listed_once"
+      ],
+      "criadoEm": "2026-12-31T18:33:19.757Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C10",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_list.py",
+      "alegacao": "payload de memory.list sem importance, com lista vazia, repetida ou desconhecida, ou com campo a mais dá memory.identity.request-invalid.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_list.py::test_payload_is_closed"
+      ],
+      "criadoEm": "2026-12-31T18:33:20.222Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C11",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_list.py",
+      "alegacao": "A primeira regra que falha, da ordem 1 à 14, decide o motivo da recusa de memory.list.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_list.py::test_first_failing_rule_decides_the_refusal"
+      ],
+      "criadoEm": "2026-12-31T18:33:20.695Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C12",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_list.py",
+      "alegacao": "memory.list não grava nada e pode ser repetido, mesmo com um request_id já usado.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_list.py::test_reading_stores_nothing_and_can_be_repeated"
+      ],
+      "criadoEm": "2026-12-31T18:33:21.165Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C13",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_list.py",
+      "alegacao": "Numa instância sem as leituras declaradas, só memory.list dá memory.instance.undeclared.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_list.py::test_instance_without_the_operation_keeps_the_others"
+      ],
+      "criadoEm": "2026-12-31T18:33:21.643Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C14",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/unit/test_team_list.py",
+      "alegacao": "review.read continua mostrando a reader, builder e maintainer só o próprio pedido.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q tests/unit/test_team_list.py::test_review_read_stays_as_it_was"
+      ],
+      "criadoEm": "2026-12-31T18:33:22.124Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C15",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "src/orkmind/contracts/team-identity.v1.json",
+      "alegacao": "O schema orkmind.team-identity/v1 inclui memory.list e é igual ao gerado pelos modelos.",
+      "negativa": false,
+      "verificar": [
+        "grep -qF '\"memory.list\"' src/orkmind/contracts/team-identity.v1.json && .venv/bin/python scripts/gerar_contrato_team_memory.py --conferir"
+      ],
+      "criadoEm": "2026-12-31T18:33:22.602Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C16",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "src/orkmind/store/team_memory_review_v1.sql",
+      "alegacao": "Os seis SQL da memória do time que já existiam continuam iguais byte a byte.",
+      "negativa": false,
+      "verificar": [
+        "echo '62cbf0420a120a1162c37ac9ce56a7c5356d79da2eb5d7504c58176b68001c44  src/orkmind/store/team_memory_identity_v1.sql' | sha256sum -c - && echo '8da8ed573ddaf37d46b6d775e46761564d1c1f3d9936419ba204a880aaaefebb  src/orkmind/store/team_memory_instance_v1.sql' | sha256sum -c - && echo '40a180d836503d3319ec6c285f284e2f1dbbce184fe6eb59eb921d63581b981f  src/orkmind/store/team_memory_organization_v1.sql' | sha256sum -c - && echo 'd873b29a6f9a5e178dd4a83356da2c1ae60af5722068c88961f57ca00539742a  src/orkmind/store/team_memory_review_v1.sql' | sha256sum -c - && echo '8cd503d3dfcbfd0746c95c1cd64ab0bf2c68cf32aef05202380c1102864e0ba5  src/orkmind/store/team_memory_team_v1.sql' | sha256sum -c - && echo 'c1c3d73daed55f7ea16478fcd53f94c3f6061cd8b695b4ea42e246c90ead2fcc  src/orkmind/store/team_memory_v1.sql' | sha256sum -c -"
+      ],
+      "criadoEm": "2026-12-31T18:33:23.048Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C17",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/fixtures/team-review-v1.json",
+      "alegacao": "Os contratos da F1 e da F2 e os corpora da F1, da F3, da F4 e da F5 continuam iguais byte a byte.",
+      "negativa": false,
+      "verificar": [
+        "echo 'ef65ceff00ac2bf1210d8e6118bfa8f890065e43db67f59d4b296db91fa772d3  src/orkmind/contracts/team-memory.v1.json' | sha256sum -c - && echo '3ce48b3c769057d788423404ead0635d880a05674c4108dc704b691dfec846c7  src/orkmind/contracts/team-memory-index-entry.v1.json' | sha256sum -c - && echo '052c993d79a9b15ffd3bb2f857cc2d9d957deaa25c5dabb343c02810a4ff705a  tests/fixtures/team-memory-v1.json' | sha256sum -c - && echo '26d1eafcfeecf8c47eede873723afb4ea814787c6ca994507ceca4e513ec72b6  tests/fixtures/team-identity-v1.json' | sha256sum -c - && echo 'f175c3bae5b5786f5de18ac2651cf4575be1efaad4be7f436bdda536927e8cb7  tests/fixtures/team-catalog-v1.json' | sha256sum -c - && echo '1797d060491dc51e18b44b633808122a1c0f0d0c22585213dd950a14839cced0  tests/fixtures/team-review-v1.json' | sha256sum -c -"
+      ],
+      "criadoEm": "2026-12-31T18:33:23.513Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C18",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Os testes da leitura que precisam de banco têm a marca integration e ficam fora do recorte do verify.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -m pytest -q --collect-only -m integration tests/integration/test_team_list.py",
+        "( .venv/bin/python -m pytest -q --collect-only -m 'not integration' tests/integration/test_team_list.py; test $? -eq 5 )"
+      ],
+      "criadoEm": "2026-12-31T18:33:23.989Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C19",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "docs/team-memory.md",
+      "alegacao": "O guia cita memory.list e avisa que a instância do Time já declarada só responde à operação depois de outro declare.",
+      "negativa": false,
+      "verificar": [
+        "tr -s '[:space:]' ' ' < docs/team-memory.md | grep -E 'Toda instância do Time já declarada precisa de um novo .declare. para responder a .memory\\.list.' > /dev/null"
+      ],
+      "criadoEm": "2026-12-31T18:33:24.496Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C20",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Com PostgreSQL, um Leitor recebe a lista pelo comando request, com o exemplo assinado do contrato.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_list.py::test_exit_criterion_reader_receives_the_list"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T18:33:24.941Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C21",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Com PostgreSQL, cada caso do corpus da leitura dá a resposta dele.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_list.py::test_cases_of_the_corpus"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T18:33:25.404Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C22",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Com PostgreSQL, pedido pending ou refused não aparece na lista nem por conexão direta, mesmo com o registro igual ao de uma memória que vale.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_list.py::test_pending_and_refused_do_not_appear"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T18:33:25.898Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C23",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Por conexão direta, o membro lê só o pedido aprovado cuja memória vale, a decisão dele e a chave da máquina que o assinou, além do que já lia.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_list.py::test_direct_connection_reads_only_what_is_listed"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T18:33:26.389Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C24",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Com PostgreSQL, pessoa sem vínculo, com vínculo revogado ou só em outro time recebe memory.access.forbidden em memory.list.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_list.py::test_person_without_membership_is_forbidden"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T18:33:26.877Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C25",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Com PostgreSQL, memory.list não grava em nenhuma tabela, aceita ou recusada.",
+      "negativa": true,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_list.py::test_reading_changes_no_table"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T18:33:27.364Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C26",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Com PostgreSQL, a ordem, o limite de 50, o total e a memória sem repetição de memory.list são os do contrato.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_list.py::test_order_limit_and_total"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T18:33:27.827Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C27",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Com PostgreSQL, vínculo perdido durante a leitura de memory.list é recusa, e não lista vazia.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_list.py::test_access_lost_during_the_reading_is_a_refusal"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T18:33:28.265Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C28",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Instâncias declaradas pela 0.6.0 e pela 0.7.0 respondem a memory.list depois do declare, com os dados mantidos; na 0.7.0, antes dele só memory.list é recusada.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_list.py::test_declared_instances_receive_the_list"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T18:33:28.759Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C29",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Depois do declare, as regras por linha e as permissões de gravação da instância do Time são as da 0.7.0.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_list.py::test_write_rules_do_not_change"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T18:33:29.244Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C30",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GOAL",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Com PostgreSQL, review.read continua fechado para quem não revisa, mesmo no pedido que memory.list mostra.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_list.py::test_review_read_stays_as_it_was"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T18:33:29.734Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C31",
+      "thread": "okm-rm121f6aleit",
+      "fase": "PLAN",
+      "arquivo": ".github/scripts/conferir_pacote.py",
+      "alegacao": "O SQL da leitura do time está na lista de arquivos exigidos do wheel, que é igual aos arquivos da memória do time no pacote.",
+      "negativa": false,
+      "verificar": [
+        "grep -qF 'orkmind/store/team_memory_list_v1.sql' .github/scripts/conferir_pacote.py && .venv/bin/python -m pytest -q tests/unit/test_team_memory_package.py::test_required_list_matches_the_team_memory_files"
+      ],
+      "criadoEm": "2026-12-31T18:52:06.175Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C32",
+      "thread": "okm-rm121f6aleit",
+      "fase": "PLAN",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Com PostgreSQL sem estatísticas das tabelas e 5.000 pedidos aprovados no time, a consulta de memory.list termina em até 5 segundos para um Leitor.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_list.py::test_list_does_not_depend_on_statistics"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T18:52:06.654Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C33",
+      "thread": "okm-rm121f6aleit",
+      "fase": "GO",
+      "arquivo": "tests/integration/test_team_list.py",
+      "alegacao": "Com 10.000 pedidos à espera da máquina que assinou as 50 memórias da lista, a consulta de memory.list termina em até 5 segundos para um Leitor.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_list.py::test_waiting_requests_of_the_machine_do_not_delay_the_list"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T19:37:58.266Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    }
+  ],
+  "deferredClaims": [],
+  "commands": [
+    {
+      "name": "build",
+      "command": "uv venv -q --allow-existing .venv && uv pip install -q --python .venv -e '.[dev,memory-provider,documents,qdrant,encryption]'"
+    },
+    {
+      "name": "test",
+      "command": ".venv/bin/python -m pytest -m 'not integration' -q"
+    },
+    {
+      "name": "security_scan",
+      "command": "ORK_SECURITY_SCAN_REQUIRED=1 ork security-scan"
+    }
+  ],
+  "derivacao": {
+    "contrato": "ork.ci-bundle-derivacao/v1",
+    "thread": "okm-rm121f6aleit",
+    "head": "95cf15ce7fd7489f0ebbbe0222cf253b14aaa265",
+    "verifyRun": "c7adc45c-67dd-4284-8a9d-fa173853b3fd",
+    "claimsSha256": "f2ee3afdf3af05188f26c799aafaea714ec5f100659030acee4c8ba542124b9d"
+  },
+  "recibo": {
+    "contrato": "ork.recibo-prova/v1",
+    "head": "95cf15ce7fd7489f0ebbbe0222cf253b14aaa265",
+    "sha256": "dab69b5d0d0c3c9d0183936df8731aa5bd3a33697c9f1d5e931da84a66bedd4b"
+  }
+}
