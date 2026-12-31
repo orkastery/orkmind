@@ -1235,6 +1235,35 @@
         "artefato-de-fechamento",
         "ref-local-do-ramo-base"
       ]
+    },
+    {
+      "id": "C46",
+      "thread": "okm-rm121f5noork",
+      "fase": "GO",
+      "arquivo": "tests/integration/test_team_review.py",
+      "alegacao": "Por conexão direta, review.refuse cujo reason só tem espaços é recusado pelo banco, com o mesmo conjunto de caracteres que o str.strip() do Python remove.",
+      "negativa": false,
+      "verificar": [
+        "bash tests/integration/run_with_postgres.sh tests/integration/test_team_review.py::test_direct_connection_refuses_a_reason_with_only_spaces"
+      ],
+      "dependenciasExternas": [
+        "rede"
+      ],
+      "criadoEm": "2026-12-31T11:14:28.604Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
     }
   ],
   "deferredClaims": [],
@@ -1255,13 +1284,13 @@
   "derivacao": {
     "contrato": "ork.ci-bundle-derivacao/v1",
     "thread": "okm-rm121f5noork",
-    "head": "12762542a59f8077eecd8d39797e60c7857d4746",
-    "verifyRun": "10864795-0058-4612-a8e5-43b65fb2ba88",
-    "claimsSha256": "adf695007c3ab89f07c1e22ffcaf21b9dc971cbe7369b490787eae66eb302fcb"
+    "head": "aa04b702e8f47b2d657831d1a14ff0938017d569",
+    "verifyRun": "2e86d04f-d1ac-4103-9854-fce86ade9b43",
+    "claimsSha256": "24b484028d263449431865ec60673c890f4510b1286f56f46381826b0cceba4a"
   },
   "recibo": {
     "contrato": "ork.recibo-prova/v1",
-    "head": "12762542a59f8077eecd8d39797e60c7857d4746",
-    "sha256": "40060afc7115e0dd18d33253c1c1b099de4f215eeade3ea128320fff1fafe413"
+    "head": "aa04b702e8f47b2d657831d1a14ff0938017d569",
+    "sha256": "7bfd88b9e913036d5e40d518af01ab1b9024ddfe9c376b13e833cfda881bd6d2"
   }
 }
