@@ -4,7 +4,7 @@
   "por": "Julio Pessoa",
   "projeto": "orkmind",
   "versaoOrk": "0.6.29",
-  "publicadoEm": "2027-01-01T00:06:51.973Z",
+  "publicadoEm": "2027-01-01T00:06:59.170Z",
   "threads": [
     {
       "id": "okm-versao080",
@@ -14,18 +14,18 @@
       "status": "aberta",
       "roadmap": null,
       "branch": "ork/okm-versao080-full",
-      "atualizadaEm": "2027-01-01T00:06:51.531Z",
+      "atualizadaEm": "2027-01-01T00:06:58.717Z",
       "entregue": null,
       "esperaVoce": false,
       "pergunta": null,
       "paradaDesde": null,
-      "runtime": null,
-      "modelo": null,
-      "esforco": null,
+      "runtime": "claude-bg",
+      "modelo": "opus",
+      "esforco": "high",
       "sessao": {
-        "viva": false,
-        "desdeEm": "2027-01-01T00:06:51.537Z",
-        "motivo": "nenhuma sessão despachada na fase GOAL"
+        "viva": true,
+        "desdeEm": null,
+        "motivo": null
       }
     }
   ]
