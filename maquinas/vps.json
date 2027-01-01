@@ -4,29 +4,25 @@
   "por": "Julio Pessoa",
   "projeto": "orkmind",
   "versaoOrk": "0.6.29",
-  "publicadoEm": "2026-12-31T21:54:07.714Z",
+  "publicadoEm": "2027-01-01T00:06:27.462Z",
   "threads": [
     {
       "id": "okm-rm121f6aleit",
       "nome": "rm121f6aleit",
       "modo": "#Auto",
-      "fase": "CHECK",
+      "fase": "SHIP",
       "status": "aberta",
       "roadmap": null,
       "branch": "ork/okm-rm121f6aleit-full",
-      "atualizadaEm": "2026-12-31T21:54:07.239Z",
-      "entregue": null,
+      "atualizadaEm": "2027-01-01T00:06:27.010Z",
+      "entregue": "6e6000b",
       "esperaVoce": false,
       "pergunta": null,
       "paradaDesde": null,
       "runtime": "codex",
       "modelo": "gpt-5.6-sol",
       "esforco": "xhigh",
-      "sessao": {
-        "viva": true,
-        "desdeEm": null,
-        "motivo": null
-      }
+      "sessao": null
     }
   ]
 }
