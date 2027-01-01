@@ -1,0 +1,243 @@
+{
+  "schema": "ork.ci-bundle/v1",
+  "thread": "okm-versao080",
+  "branch": "ork/okm-versao080-full",
+  "base": "main",
+  "claims": [
+    {
+      "id": "C1",
+      "thread": "okm-versao080",
+      "fase": "GOAL",
+      "arquivo": "pyproject.toml",
+      "alegacao": "O pyproject.toml declara a versão 0.8.0.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'import tomllib; assert tomllib.load(open(\"pyproject.toml\", \"rb\"))[\"project\"][\"version\"] == \"0.8.0\"'"
+      ],
+      "criadoEm": "2027-01-01T00:09:05.659Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C2",
+      "thread": "okm-versao080",
+      "fase": "GOAL",
+      "arquivo": "src/orkmind/__init__.py",
+      "alegacao": "O pacote declara __version__ 0.8.0, na forma exata que o workflow publicar.yml procura.",
+      "negativa": false,
+      "verificar": [
+        "grep -qx '__version__ = \"0.8.0\"' src/orkmind/__init__.py"
+      ],
+      "criadoEm": "2027-01-01T00:09:06.160Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C6",
+      "thread": "okm-versao080",
+      "fase": "GOAL",
+      "arquivo": "CHANGELOG.md",
+      "alegacao": "O histórico do CHANGELOG da 0.7.0 para baixo continua igual.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'import hashlib; s = open(\"CHANGELOG.md\", encoding=\"utf-8\").read().split(\"\\n## [0.7.0] - 2026-12-31\\n\")[1]; assert hashlib.sha256(s.encode()).hexdigest() == \"1535f7ef977a1dcf97e328ce2aa260f23394f440f91715e15f5e0f3daad1ec45\"'"
+      ],
+      "criadoEm": "2027-01-01T00:09:08.707Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C7",
+      "thread": "okm-versao080",
+      "fase": "GOAL",
+      "arquivo": "README.md",
+      "alegacao": "A linha de status dos READMEs em inglês e em português declara a versão 0.8.0.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'import re; assert [re.findall(r\"^- \\*\\*Status:\\*\\* ([^,]+),\", open(f, encoding=\"utf-8\").read(), re.M) for f in (\"README.md\", \"README.pt-BR.md\")] == [[\"0.8.0\"], [\"0.8.0\"]]'"
+      ],
+      "criadoEm": "2027-01-01T00:09:09.191Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C8",
+      "thread": "okm-versao080",
+      "fase": "GOAL",
+      "arquivo": "integrations/openclaw/memory-orkmind/package.json",
+      "alegacao": "Os plugins mantêm a versão própria: OpenClaw em 0.2.0 e Hermes em 1.1.0.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'import json; assert json.load(open(\"integrations/openclaw/memory-orkmind/package.json\"))[\"version\"] == \"0.2.0\"' && grep -qx 'version: \"1.1.0\"' integrations/hermes/orkmind/plugin.yaml"
+      ],
+      "criadoEm": "2027-01-01T00:09:09.671Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C9",
+      "thread": "okm-versao080",
+      "fase": "PLAN",
+      "arquivo": "CHANGELOG.md",
+      "alegacao": "O CHANGELOG tem a seção Unreleased vazia, seguida da 0.8.0 com a data 2027-01-01 e da 0.7.0.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'import re; t = open(\"CHANGELOG.md\", encoding=\"utf-8\").read(); assert \"\\n## [Unreleased]\\n\\n## [0.8.0] - 2027-01-01\\n\\n\" in t; assert re.findall(r\"^## \\[([^\\]]+)\\]\", t, re.M)[:3] == [\"Unreleased\", \"0.8.0\", \"0.7.0\"]'"
+      ],
+      "criadoEm": "2027-01-01T00:16:02.717Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C10",
+      "thread": "okm-versao080",
+      "fase": "PLAN",
+      "arquivo": "CHANGELOG.md",
+      "alegacao": "A seção 0.8.0 abre com um parágrafo de até 700 caracteres que cita a operação memory.list, o declare nas instâncias do Time já declaradas, inclusive pela 0.7.0, a leitura por conexão direta e o guia docs/team-memory.md.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'a = open(\"CHANGELOG.md\", encoding=\"utf-8\").read().split(\"\\n## [0.8.0] - 2027-01-01\\n\")[1].split(\"\\n### \")[0].strip(); assert 0 < len(a) <= 700 and \"\\n\\n\" not in a and not a.startswith((\"#\", \"-\")); b = \" \".join(a.split()); assert all(x in b for x in (\"`memory.list`\", \"orkmind team-memory declare --instance team\", \"0.7.0\", \"conexão direta\", \"docs/team-memory.md\")); assert not any(chr(c) in a for c in (8211, 8212))'"
+      ],
+      "criadoEm": "2027-01-01T00:16:03.285Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    },
+    {
+      "id": "C11",
+      "thread": "okm-versao080",
+      "fase": "PLAN",
+      "arquivo": "CHANGELOG.md",
+      "alegacao": "Depois da abertura, a seção 0.8.0 traz o texto que estava em Unreleased na base, sem perda nem acréscimo.",
+      "negativa": false,
+      "verificar": [
+        ".venv/bin/python -c 'import hashlib; s = open(\"CHANGELOG.md\", encoding=\"utf-8\").read().split(\"\\n## [0.8.0] - 2027-01-01\\n\")[1].split(\"\\n## [0.7.0] - 2026-12-31\\n\")[0]; s = s[s.index(\"### Changed\\n\"):]; assert hashlib.sha256(s.strip().encode()).hexdigest() == \"f60727bf6db54c429ad19bccea80887edad109df3f38b215e03bce68468802b1\"'"
+      ],
+      "criadoEm": "2027-01-01T00:16:03.866Z",
+      "estado": "verificado",
+      "lint": [],
+      "regrasDoLint": [
+        "suite-inteira",
+        "sha-intermediario",
+        "contagem-de-commits",
+        "binario-rg",
+        "ork-fora-do-path",
+        "estado-local",
+        "aspas-escapadas",
+        "contexto-artificial",
+        "artefato-de-fechamento",
+        "ref-local-do-ramo-base"
+      ]
+    }
+  ],
+  "deferredClaims": [],
+  "commands": [
+    {
+      "name": "build",
+      "command": "uv venv -q --allow-existing .venv && uv pip install -q --python .venv -e '.[dev,memory-provider,documents,qdrant,encryption]'"
+    },
+    {
+      "name": "test",
+      "command": ".venv/bin/python -m pytest -m 'not integration' -q"
+    },
+    {
+      "name": "security_scan",
+      "command": "ORK_SECURITY_SCAN_REQUIRED=1 ork security-scan"
+    }
+  ],
+  "derivacao": {
+    "contrato": "ork.ci-bundle-derivacao/v1",
+    "thread": "okm-versao080",
+    "head": "1d1a132ef2a7262064ce900622245eec5671f0af",
+    "verifyRun": "c6260477-05f8-49fd-a23e-7e386f28fe93",
+    "claimsSha256": "d35c815dfe140f3e39b8344635c0e599ad68827aba44066544fe1d179e3cd4cb"
+  },
+  "recibo": {
+    "contrato": "ork.recibo-prova/v1",
+    "head": "1d1a132ef2a7262064ce900622245eec5671f0af",
+    "sha256": "72ddaacfe5c45f21a1b8161acea32c25f61e2c23d7663d80d831974a57feef98"
+  }
+}
