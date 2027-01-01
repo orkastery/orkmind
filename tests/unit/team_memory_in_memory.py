@@ -1,4 +1,4 @@
-"""Instâncias do Time e da Organização em memória, só para os testes (RM-121 F2 a F5).
+"""Instâncias do Time e da Organização em memória, só para os testes (RM-121 F2 a F6a).
 
 As bases não filtram a leitura nem a gravação por login, ao contrário do PostgreSQL com regra por
 linha. Assim o teste mostra que a recusa vem do serviço.
@@ -11,6 +11,7 @@ from contextlib import contextmanager
 
 from orkmind.core.team_identity_access import (
     MAX_LISTED,
+    ApprovedMemory,
     Decision,
     MachineOwner,
     MemoryRequest,
@@ -73,6 +74,8 @@ class InMemoryTeamDatabase(InMemoryDatabase):
         self.requests: dict[str, dict] = {}
         # A revisão: se `declare` já a deu, a data de cada pedido, as decisões e a hora da base.
         self.has_review = True
+        # Se `declare` já deu a leitura das memórias que valem.
+        self.has_list = True
         self.received_at: dict[str, str] = {}
         self.decisions: dict[str, tuple[Decision, str]] = {}
         self.now = "2026-12-29T12:00:05Z"
@@ -249,6 +252,39 @@ class InMemoryTeamInstance(InMemoryInstance):
     ) -> list[MemoryRequest]:
         found = self._memory_requests(person_id, team_id, profile)
         return [stored for stored in found if stored.request_hash == request_hash]
+
+    def has_list(self) -> bool:
+        return self._database.has_list
+
+    def list_approved_memories(
+        self, person_id: str, tenant_id: str, team_id: str, importance: list[str]
+    ) -> tuple[int, list[ApprovedMemory]]:
+        self.reads.append("records")
+        profile = self.active_profile(person_id, team_id)
+        if profile is None:
+            raise ValueError("memory.access.forbidden")
+        approved = [
+            stored
+            for stored in self._memory_requests(person_id, team_id, profile)
+            if stored.status == "approved" and stored.request["tenant_id"] == tenant_id
+        ]
+        # A aprovação mais nova primeiro. No mesmo segundo, o hash e depois o `request_id`.
+        approved.sort(key=lambda stored: (stored.request_hash, stored.request["request_id"]))
+        approved.sort(key=lambda stored: stored.decision["decided_at"], reverse=True)
+        found: dict[str, ApprovedMemory] = {}
+        for stored in approved:
+            record = stored.request["payload"]
+            if (
+                record == self._database.records.get(record.get("id"))
+                and record["team_id"] == team_id
+                and record["importance"] in importance
+                and record["id"] not in found
+            ):
+                machine = self._database.machines[stored.request["machine_id"]]
+                found[record["id"]] = ApprovedMemory(
+                    **vars(stored), public_key=machine["declaration"]["public_key"]
+                )
+        return len(found), list(found.values())[:MAX_LISTED]
 
     def _write_review(self) -> None:
         assert self._database.in_review, "gravação fora da transação da revisão"

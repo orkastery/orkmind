@@ -1,11 +1,12 @@
-"""Team identity access (RM-121 F3 to F5 of orkastery): signed requests and their machines.
+"""Team identity access (RM-121 F3 to F6a of orkastery): signed requests and their machines.
 
 The same rules serve the PostgreSQL instance and the in-memory one used by the tests. The person
 comes from the login of the connection and has to be the one of the request. A request that is
 received waits for a review and is not team memory: catalog and records stay as they were.
 Architects and Leadership of the team read what waits and decide it, and an approved memory enters
 the team together with the decision. They also write directly what is not mandatory. Anyone else
-reads only what they sent. Leadership also changes the profile of the members of its team.
+reads only what they sent. Leadership also changes the profile of the members of its team. The
+memories in force are for every member of the team, with the proof of their approval.
 
 Machines are registered and revoked only by who operates the instance.
 """
@@ -33,9 +34,11 @@ from orkmind.core.team_memory_access import TEAM, DeclaredInstance, require_inst
 
 OPERATION_SCHEMA = "orkmind.team-memory-operation/v1"
 # The whole line of an answer, with its line break, as it is written. `catalog.read` is refused
-# above it, and the largest `review.list` and `review.read` are below it.
+# above it, `memory.list` brings only the first memories that fit, and the largest `review.list`
+# and `review.read` are below it.
 MAX_ANSWER_BYTES = 1_048_576
-# How many requests `review.list` shows. Its total also counts the others.
+# How many requests `review.list` shows, and how many memories `memory.list` does at most. The
+# total of each also counts the others.
 MAX_LISTED = 50
 # The profiles that decide what becomes memory of the team.
 _REVIEWERS = ("architect", "leadership")
@@ -174,6 +177,40 @@ class ReviewInstance(RequestInstance, Protocol):
         """
 
 
+@dataclass(frozen=True)
+class ApprovedMemory(MemoryRequest):
+    """A memory in force in the team: its approved request, and the key that checks its signature.
+
+    The record is the `payload` of the request.
+    """
+
+    public_key: str
+
+
+class ListInstance(ReviewInstance, Protocol):
+    """A Team instance that also has the reading of the approved memories of a team."""
+
+    def has_list(self) -> bool:
+        """False when a Team instance still needs `declare` to have the reading.
+
+        The same for any login, also for one that cannot read the declaration.
+        """
+
+    def list_approved_memories(
+        self, person_id: str, tenant_id: str, team_id: str, importance: list[str]
+    ) -> tuple[int, list[ApprovedMemory]]:
+        """How many memories of the team are in force with these importances, and the first ones.
+
+        A memory is in force when its record is equal to the one of an approved request. When it
+        is of more than one, the first of them in the order below. At most `MAX_LISTED` come,
+        newest approval first. In the same second, the `request_hash` decides, and then the
+        `request_id`.
+
+        Everything is of the same moment. Raises `memory.access.forbidden` when the person has no
+        active membership in the team at that moment, instead of finding nothing.
+        """
+
+
 def _already_received(instance: RequestInstance, request: dict[str, Any], sent_hash: str) -> bool:
     """Rule 15. Whether this same request was received; another one with its id is refused.
 
@@ -230,6 +267,12 @@ def _with_request(
     return {**answer, "request_id": request["request_id"], "request_hash": sent_hash}
 
 
+def _fits(answer: dict[str, Any], request: dict[str, Any], sent_hash: str) -> bool:
+    """Whether the whole line of this answer is within the limit."""
+    line = operation_line("ok", **_with_request(answer, request, sent_hash))
+    return _written_bytes(line) <= MAX_ANSWER_BYTES
+
+
 def _identity_check(
     instance: RequestInstance, request: dict[str, Any], sent_hash: str, profile: str
 ) -> dict[str, Any]:
@@ -256,8 +299,7 @@ def _catalog_read(
     """
     catalog = instance.list_catalog(request["tenant_id"])
     answer = {"result": "lido", "profile": profile, "catalog": catalog}
-    line = operation_line("ok", **_with_request(answer, request, sent_hash))
-    if _written_bytes(line) > MAX_ANSWER_BYTES:
+    if not _fits(answer, request, sent_hash):
         raise ValueError("memory.catalog.too-large")
     return answer
 
@@ -309,6 +351,17 @@ def _cited_request(
     return next((stored for stored in found if request_hash(stored.request) == cited), found[0])
 
 
+def _whole(stored: MemoryRequest, public_key: str) -> dict[str, Any]:
+    """The whole memory request, its decision and the key that checks its signature."""
+    return {
+        "received_at": stored.received_at,
+        "status": stored.status,
+        "decision": stored.decision,
+        "request": stored.request,
+        "public_key": public_key,
+    }
+
+
 def _review_read(
     instance: ReviewInstance, request: dict[str, Any], sent_hash: str, profile: str
 ) -> dict[str, Any]:
@@ -318,14 +371,7 @@ def _review_read(
     if machine is None:
         # A stored request always has its machine: the profile changed after the request was read.
         raise ValueError("memory.access.forbidden")
-    return {
-        "result": "lido",
-        "received_at": stored.received_at,
-        "status": stored.status,
-        "decision": stored.decision,
-        "request": stored.request,
-        "public_key": machine.public_key,
-    }
+    return {"result": "lido", **_whole(stored, machine.public_key)}
 
 
 def _proves_the_merge(
@@ -465,7 +511,30 @@ def _profile_change(
     return {"result": "atualizado"}
 
 
-_Operation = Callable[[ReviewInstance, dict[str, Any], str, str], dict[str, Any]]
+def _memory_list(
+    instance: ListInstance, request: dict[str, Any], sent_hash: str, profile: str
+) -> dict[str, Any]:
+    """Every profile reads the memories in force in the team. Nothing is stored.
+
+    Each memory comes whole or does not come. The first one that does not fit in the answer ends
+    the list, even when a later one would fit, and `total` still counts all of them.
+    """
+    total, found = instance.list_approved_memories(
+        request["person_id"],
+        request["tenant_id"],
+        request["team_id"],
+        request["payload"]["importance"],
+    )
+    answer: dict[str, Any] = {"result": "listado", "total": total, "items": []}
+    for memory in found:
+        longer = {**answer, "items": [*answer["items"], _whole(memory, memory.public_key)]}
+        if not _fits(longer, request, sent_hash):
+            break
+        answer = longer
+    return answer
+
+
+_Operation = Callable[[ListInstance, dict[str, Any], str, str], dict[str, Any]]
 
 # The operations that need the review, which an instance declared by a previous version lacks.
 _REVIEW_OPERATIONS: dict[str, _Operation] = {
@@ -484,11 +553,40 @@ _OPERATIONS: dict[str, _Operation] = {
     "memory.submit": _memory_submit,
     "catalog.read": _catalog_read,
     **_REVIEW_OPERATIONS,
+    "memory.list": _memory_list,
 }
 
 
+def _has_operation(instance: ListInstance, operation: str) -> bool:
+    """Whether `declare` already gave this instance what the operation needs.
+
+    Asks only about the operation of the request: the others do not depend on it.
+    """
+    if operation == "memory.list":
+        return instance.has_list()
+    return operation not in _REVIEW_OPERATIONS or instance.has_review()
+
+
+def _require_operation(instance: ListInstance, tenant_id: str, operation: str) -> None:
+    """Rule 7: the instance is the expected one and has what the operation needs."""
+    try:
+        require_instance(instance, TEAM, tenant_id)
+    except ValueError as refusal:
+        # A login that was never registered cannot read the declaration and is refused here by
+        # rule 9. When the reading is missing, rule 7 comes first, with the same refusal for all.
+        if (
+            operation == "memory.list"
+            and str(refusal) == "memory.identity.person-unknown"
+            and not instance.has_list()
+        ):
+            raise ValueError("memory.instance.undeclared") from None
+        raise
+    if not _has_operation(instance, operation):
+        raise ValueError("memory.instance.undeclared")
+
+
 def handle_request(
-    instance: ReviewInstance, tenant_id: str, request: dict[str, Any]
+    instance: ListInstance, tenant_id: str, request: dict[str, Any]
 ) -> dict[str, Any]:
     """Answer a request, or raise ValueError(<reason>): the rules from 7 on, in order.
 
@@ -496,9 +594,7 @@ def handle_request(
     configured for the connection. Returns `result`, `request_id` and `request_hash`, and also the
     fields that the contract gives to the operations that only read.
     """
-    require_instance(instance, TEAM, tenant_id)
-    if request["operation"] in _REVIEW_OPERATIONS and not instance.has_review():
-        raise ValueError("memory.instance.undeclared")
+    _require_operation(instance, tenant_id, request["operation"])
     if request["tenant_id"] != tenant_id:
         raise ValueError("memory.instance.tenant-mismatch")
     person_id = instance.active_person()

@@ -8,19 +8,20 @@ conteúdo.
 Um membro também pode enviar uma memória ao time, de uma máquina cadastrada. O envio fica guardado à
 espera de revisão e só vira memória do time quando um Arquiteto ou a Liderança aprova. Esses dois
 perfis também gravam direto as memórias que não são obrigatórias. Da mesma máquina, qualquer membro lê
-o catálogo, que diz quais times, sistemas, plataformas, componentes e ambientes uma memória pode citar.
+as memórias aprovadas, com a prova da aprovação, e o catálogo, que diz quais times, sistemas, plataformas,
+componentes e ambientes uma memória pode citar.
 
 Este guia mostra como preparar as instâncias, cadastrar máquinas, enviar e revisar memórias, ler o
-catálogo, ler pelas tools do MCP, publicar o índice e entender as recusas. Os nomes e as contas dos
-exemplos são fictícios. Se a sua instância já foi declarada por uma versão anterior, comece por
-[Atualizar uma instância já declarada](#atualizar-uma-instância-já-declarada).
+catálogo e as memórias aprovadas, ler pelas tools do MCP, publicar o índice e entender as recusas. Os
+nomes e as contas dos exemplos são fictícios. Se a sua instância já foi declarada por uma versão
+anterior, comece por [Atualizar uma instância já declarada](#atualizar-uma-instância-já-declarada).
 
 ## Os três tipos de instância
 
 | Instância | O que guarda | Quem lê | Quem grava |
 | --- | --- | --- | --- |
 | Builder | A memória privada, no OrkMind local | O dono da máquina | O dono da máquina |
-| Time | O catálogo e as memórias com conteúdo, de um ou mais times, os pedidos recebidos e as decisões sobre eles | Catálogo e memórias: pessoa com vínculo ativo no time. Pedidos e decisões: quem enviou, Arquiteto e Liderança do time e a operação | Catálogo: o login de operação. Memórias: a operação e, pela revisão, Arquiteto e Liderança do time. Pedidos: membro com perfil diferente de `reader` |
+| Time | O catálogo e as memórias com conteúdo, de um ou mais times, os pedidos recebidos e as decisões sobre eles | Catálogo e memórias: pessoa com vínculo ativo no time. Pedido e decisão da memória aprovada que vale: também pessoa com vínculo ativo no time. Os outros pedidos e decisões: só quem enviou, Arquiteto e Liderança do time e a operação | Catálogo: o login de operação. Memórias: a operação e, pela revisão, Arquiteto e Liderança do time. Pedidos: membro com perfil diferente de `reader` |
 | Organização | O índice publicado pelos times | Pessoa ativa registrada nessa instância | O login de publicação, só nos times dele |
 
 A instância Builder é a que você já usa, configurada em `ORKMIND_DATABASE_URL`. Nada sai dela para
@@ -39,7 +40,7 @@ comando escolhe pessoa, tenant ou conexão.
 | Login | Instância | O que faz |
 | --- | --- | --- |
 | Operação | Time ou Organização | É o dono das tabelas. Declara a instância e cadastra os outros logins e as máquinas |
-| Membro | Time | Lê o catálogo e as memórias dos times em que tem vínculo ativo e envia pedidos a eles. Com o perfil `architect` ou `leadership`, também revisa |
+| Membro | Time | Lê o catálogo e as memórias dos times em que tem vínculo ativo, com o pedido e a decisão das aprovadas, e envia pedidos a eles. Com o perfil `architect` ou `leadership`, também revisa |
 | Publicador | Organização | Publica o índice dos times para os quais foi cadastrado |
 | Leitor | Organização | Lê o índice de todos os times |
 
@@ -47,6 +48,11 @@ O PostgreSQL aplica as mesmas regras a cada linha. Um membro que abre a conexão
 não lê mais memórias do que leria pelas tools. Também não grava pedido em nome de outra pessoa, nem de
 máquina que não esteja cadastrada e ativa para ele. Decisão, memória aprovada e troca de perfil só são
 aceitas de quem tem o perfil para isso, e um membro não altera nem apaga uma decisão gravada.
+
+**Por conexão direta, todo membro do time lê o pedido inteiro de cada memória aprovada que vale**, com a
+assinatura, a decisão e a evidência do merge, e o cadastro da máquina que o assinou. É o que
+[`memory.list`](#ler-as-memórias-aprovadas-do-time) precisa para responder. Os pedidos que esperam decisão e
+os recusados continuam só com quem enviou, Arquiteto e Liderança do time e a operação.
 
 Essas regras não limitam o dono das tabelas, um superusuário nem um login com `BYPASSRLS`. Por isso
 o cadastro de membro, publicador e leitor recusa esses logins e os que são membros do papel do
@@ -207,7 +213,8 @@ O campo `operation` do pedido diz o que fazer:
 | `memory.submit` | Guarda o pedido, com uma memória, à espera de revisão | `recebido` ou `igual` |
 | `catalog.read` | Lê o catálogo, sem gravar nada, e devolve o perfil em `profile` e os itens em `catalog` | `lido` |
 
-As outras seis operações estão em [Revisar as memórias do time](#revisar-as-memórias-do-time).
+`memory.list` está em [Ler as memórias aprovadas do time](#ler-as-memórias-aprovadas-do-time), e as outras
+seis operações, em [Revisar as memórias do time](#revisar-as-memórias-do-time).
 
 A resposta de um envio aceito:
 
@@ -262,6 +269,103 @@ A resposta sai numa linha só. Aqui ela está quebrada para facilitar a leitura:
   campos e a quebra do fim, e não só para os itens. Cada letra acentuada ocupa seis bytes, porque sai
   escrita como `\u00e9`. Acima do limite, a resposta é só a recusa `memory.catalog.too-large`: o
   catálogo nunca vem cortado.
+
+## Ler as memórias aprovadas do time
+
+Com a operação `memory.list`, qualquer membro recebe as memórias aprovadas de um time, com o conteúdo e a
+prova da aprovação de cada uma. Ela serve ao `ork`, que confere a assinatura e a aprovação antes de usar
+uma memória. O `ork` monta e assina o pedido, numa versão que tenha essa operação. O comando, o login e a
+máquina são os mesmos do envio:
+
+```bash
+orkmind team-memory request < lista.json
+```
+
+O `payload` do pedido tem só `importance`, uma lista com um a quatro destes valores, sem repetir: `low`,
+`medium`, `important` e `mandatory`. A resposta sai numa linha só. Aqui ela está quebrada para facilitar a
+leitura:
+
+```json
+{
+  "schema": "orkmind.team-memory-operation/v1",
+  "state": "ok",
+  "result": "listado",
+  "total": 1,
+  "items": [
+    {
+      "received_at": "2026-12-30T09:00:05Z",
+      "status": "approved",
+      "decision": {
+        "person_id": "github:github.com/9000000000000002",
+        "decided_at": "2026-12-30T14:00:20Z",
+        "reason": null,
+        "evidence": {
+          "forge": "github",
+          "host": "github.com",
+          "id": 43,
+          "endpoint": "repos/empresa-exemplo/rede/pulls/43",
+          "commit": "2a1f0e3d4c5b6a798897a6b5c4d3e2f101234567",
+          "merged_by": "github:github.com/9000000000000002",
+          "sha256": "5b0679f7d1593816da4785fe8090c40523cdfbb02a23cdef3d752f0428dd42a2"
+        }
+      },
+      "request": {
+        "schema": "orkmind.team-identity-request/v1",
+        "request_id": "66666666-6666-4666-8666-666666666666",
+        "tenant_id": "empresa-exemplo",
+        "team_id": "time-exemplo",
+        "person_id": "github:github.com/9000000000000001",
+        "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+        "operation": "memory.submit",
+        "created_at": "2026-12-30T09:00:00Z",
+        "payload": {
+          "schema": "orkmind.team-memory-record/v1",
+          "tenant_id": "empresa-exemplo",
+          "id": "memoria-exemplo-3",
+          "title": "Prazo em toda chamada externa",
+          "content": "Toda chamada a outro serviço tem prazo e trata a falta de resposta.\nSem prazo, a falha de um serviço para os que dependem dele.\nDocumentação: https://docs.example.com/engenharia/chamadas-externas",
+          "importance": "mandatory",
+          "context": {"kind": "component", "id": "componente-exemplo"},
+          "layer_tags": [{"layer": "engineering", "context": {"kind": "platform", "id": "plataforma-exemplo"}}],
+          "team_id": "time-exemplo",
+          "author": {
+            "person_id": "github:github.com/9000000000000001",
+            "machine_id": "ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9",
+            "profile": "builder"
+          }
+        },
+        "signature": "8k+3mx/dkffVZJsUohdp/HBcrO3nohk/xCtDBLeJaYuRDdz+h0hlug6TurE74/QujFMnrjvK2LeeABJgXNahCw=="
+      },
+      "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="
+    }
+  ],
+  "request_id": "77777777-7777-4777-8777-777777777777",
+  "request_hash": "b61bd2e29e784a1e6ddadd3d4d00102ccbcb1a1e00da7ac5a0351b9fb359dacf"
+}
+```
+
+A memória é o `payload` de `request`. Os campos de cada item são os que `review.read` devolve.
+
+- **Qualquer perfil recebe a mesma lista**, inclusive `reader`. É preciso ter vínculo ativo no time do
+  pedido.
+- **A ordem é da aprovação mais nova para a mais antiga.** No mesmo segundo, vale a ordem crescente do
+  `request_hash` do pedido da memória.
+- **Vêm até 50 memórias, numa linha de até 1.048.576 bytes (1 MiB)**, com a quebra do fim. Cada memória vem
+  inteira ou não vem: a primeira que não cabe encerra a lista. `total` conta todas, também as que não
+  vieram.
+- **Nada é gravado.** O mesmo pedido pode ser repetido e devolve a lista daquele momento.
+- **Sem memória aprovada nas importâncias pedidas, a resposta não é uma recusa**: `total` é 0 e `items` é uma
+  lista vazia.
+
+Não entram na lista nem no `total`:
+
+- a memória que espera decisão e a recusada;
+- a memória de outro time;
+- a que a operação gravou com o `TeamMemoryStore`, sem pedido;
+- a que a operação trocou ou apagou depois da aprovação, enquanto não for de novo igual à do pedido.
+
+As tools do MCP continuam mostrando toda memória gravada no time, também a que não tem pedido, mas sem a
+prova da aprovação.
 
 ## Revisar as memórias do time
 
@@ -346,8 +450,9 @@ os mesmos `received_at`, `status` e `decision`. Depois de decidido, `decision` d
 motivo da recusa e a evidência do merge.
 
 **Toda leitura de um pedido por Arquiteto e Liderança mostra o conteúdo inteiro**, também das memórias que
-esperam decisão e das recusadas. Quem envia deve contar com isso. Os outros membros não leem o pedido de
-outra pessoa.
+esperam decisão e das recusadas. Quem envia deve contar com isso. Com `review.read`, os outros membros leem
+só os próprios pedidos. O pedido de uma memória aprovada que vale chega a todo membro do time por
+[`memory.list`](#ler-as-memórias-aprovadas-do-time), com a decisão e a evidência.
 
 ### A memória obrigatória
 
@@ -467,7 +572,7 @@ Organização com `add-reader`. No exemplo, a Ana usa o mesmo nome de login nos 
 | `revoke-member --person P --team T` | Time | Revoga o vínculo com esse time |
 | `add-machine < cadastro.json` | Time | Cadastra a máquina de uma pessoa |
 | `revoke-machine --machine M` | Time | Revoga a máquina em definitivo |
-| `request < pedido.json` | Time | Confere a identidade, envia e revisa memórias, lê o catálogo ou troca um perfil, com um pedido assinado e o login da pessoa |
+| `request < pedido.json` | Time | Confere a identidade, envia, revisa e lista memórias, lê o catálogo ou troca um perfil, com um pedido assinado e o login da pessoa |
 | `add-reader --login L --person P` | Organização | Cadastra ou reativa quem lê o índice |
 | `add-publisher --login L --team T` | Organização | Permite que o login publique o time |
 | `revoke-publisher --login L --team T` | Organização | Encerra a publicação do time por esse login |
@@ -501,7 +606,7 @@ também não repetem nenhum trecho do documento recebido.
 | `memory.query.importance-invalid` | `importance` tem um valor que não existe | Usar `low`, `medium`, `important` ou `mandatory` |
 | `memory.access.forbidden` | A pessoa não tem vínculo ou cadastro ativo, ou o login do comando não é o de operação | Pedir o vínculo à operação, ou usar o login certo |
 | `memory.record.not-found` | O membro pediu um `id` que não existe no time dele | Conferir o `id` na lista |
-| `memory.instance.undeclared` | A base não declara o tipo, ou é uma instância do Time já declarada por uma versão anterior. Toda instância do Time já declarada precisa de um novo `declare` para receber a revisão | Rodar `declare` com o login de operação |
+| `memory.instance.undeclared` | A base não declara o tipo, ou é uma instância do Time já declarada por uma versão anterior. Toda instância do Time já declarada precisa de um novo `declare` para responder a `memory.list` | Rodar `declare` com o login de operação |
 | `memory.instance.kind-mismatch` | A conexão aponta para uma instância do outro tipo | Corrigir a variável de conexão |
 | `memory.instance.tenant-mismatch` | O tenant da base, do pedido ou da declaração da máquina não é o de `ORKMIND_TEAM_TENANT` | Corrigir o tenant ou a conexão, ou assinar para o tenant certo |
 | `memory.instance.conflict` | `declare` numa base com outro tipo, outro tenant ou registros de outro tenant | Usar outra base |
@@ -586,6 +691,9 @@ recusado não grava nada e não ocupa o `request_id`.
   repetir o hash de outro pedido, a decisão vale para o verdadeiro, e só a operação tira o falso da lista.
 - **Quem revisa e grava direto no banco pode aprovar sem gravar a memória.** Pelo comando, as duas entram
   juntas. Se isso acontecer, o pedido fica em `approved` sem memória, e o autor envia outra.
+- **`memory.list` não tem busca nem página seguinte.** Num time com mais de 50 memórias aprovadas nas
+  importâncias pedidas, as mais antigas só aparecem num pedido com menos importâncias, se couberem. As tools
+  do MCP leem todas.
 - **O autor só é conferido nos pedidos.** Nas memórias gravadas pela operação, o campo `author` é o que ela
   gravou.
 - **Não há comando para gravar itens do catálogo, nem para remover memórias ou itens.** `catalog.read` só
@@ -594,11 +702,15 @@ recusado não grava nada e não ocupa o `request_id`.
 
 ## Atualizar uma instância já declarada
 
-**Toda instância do Time já declarada precisa de um novo `declare` para receber a revisão.** Isso vale para
-a 0.6.0 e para quem usou a branch `main` antes da revisão, com uma instância que já recebe envios e
-responde a `catalog.read`. A instância da Organização não muda.
+**Toda instância do Time já declarada precisa de um novo `declare` para responder a `memory.list`.** Isso vale
+para a 0.7.0 e para as versões anteriores. Numa instância anterior à 0.7.0, o mesmo `declare` também traz a
+revisão. A instância da Organização não muda.
 
-1. Atualize o pacote na máquina da operação e na de quem vai enviar ou revisar memórias.
+**Depois do `declare`, todo membro do time passa a ler, por conexão direta, o pedido inteiro de cada memória
+aprovada que vale**, com a decisão e a evidência do merge. Isso inclui as memórias aprovadas antes do
+`declare`. Nenhuma permissão de gravação muda.
+
+1. Atualize o pacote na máquina da operação e na de quem vai enviar, revisar ou listar memórias.
 2. Rode `declare` com o login de operação, que precisa ser o dono das tabelas:
 
    ```bash
@@ -606,16 +718,16 @@ responde a `catalog.read`. A instância da Organização não muda.
    ```
 
    A resposta é `atualizado`. As memórias, as pessoas, os vínculos, as máquinas e os pedidos ficam como
-   estão, e quem já estava cadastrado usa a revisão sem outro cadastro. Rodar de novo responde `igual`.
+   estão, e quem já estava cadastrado usa as operações novas sem outro cadastro. Rodar de novo responde `igual`.
 3. Se a instância é da 0.6.0, siga também [Vindo da 0.6.0](#vindo-da-060). Se é da 0.5.0, comece por
    [Vindo da 0.5.0](#vindo-da-050).
 
-Antes do `declare`, as seis operações da revisão respondem `memory.instance.undeclared`. As que a
-instância já respondia continuam funcionando.
+Antes do `declare`, `memory.list` responde `memory.instance.undeclared`. Numa instância anterior à 0.7.0, as
+seis operações da revisão respondem o mesmo. As que a instância já respondia continuam funcionando.
 
 Depois do `declare`, use só a versão nova para cadastrar pessoas. Quem for incluído por uma versão
-anterior continua lendo as memórias, mas recebe `memory.access.forbidden` na revisão. Para corrigir,
-repita o `add-person` com a versão nova, mesmo que a resposta seja `igual`.
+anterior à 0.7.0 continua lendo as memórias pelas tools do MCP, mas recebe `memory.access.forbidden` na
+revisão e em `memory.list`. Para corrigir, repita o `add-person` com a versão nova, mesmo que a resposta seja `igual`.
 
 Se `declare` responder `memory.instance.unavailable` e o log do PostgreSQL citar
 `team_memory_requests_document`, a instância guarda um pedido fora do formato do contrato. O comando
@@ -646,11 +758,11 @@ Confira esses pedidos, apague-os da tabela `team_memory_requests` e rode `declar
 ## Vindo da 0.6.0
 
 A leitura pelas tools do MCP continua funcionando sem mudança. Para receber envios, responder à leitura
-do catálogo e ter a revisão, a instância do Time precisa das tabelas de máquinas, de pedidos e de
+do catálogo e a `memory.list` e ter a revisão, a instância do Time precisa das tabelas de máquinas, de pedidos e de
 decisões, e cada pessoa, do id da conta na forja e de uma máquina cadastrada. A instância da Organização
 não muda. Siga esta ordem:
 
-1. Atualize o pacote na máquina da operação e na de quem vai enviar ou revisar memórias ou ler o catálogo.
+1. Atualize o pacote na máquina da operação e na de quem vai enviar, revisar ou listar memórias ou ler o catálogo.
 2. Rode `declare` com o login de operação, que precisa ser o dono das tabelas. A resposta é
    `atualizado`, e as memórias, as pessoas e os vínculos ficam como estão. Um `declare` só cria tudo o que
    falta. Antes disso, os comandos novos respondem `memory.instance.undeclared`.

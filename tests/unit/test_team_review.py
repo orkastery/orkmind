@@ -62,6 +62,15 @@ PEOPLE = {
     },
 }
 REVIEWERS = ("architect", "leadership")
+# As seis operações da revisão, na ordem do contrato.
+REVIEW_OPERATIONS = (
+    "review.list",
+    "review.read",
+    "review.approve",
+    "review.refuse",
+    "memory.write",
+    "profile.change",
+)
 UNKNOWN = "memory.review.request-unknown"
 DECIDED = "memory.review.already-decided"
 INVALID = "memory.review.request-invalid"
@@ -648,13 +657,13 @@ def test_signed_examples_of_the_contract():
     assert list_team_records(reader, TENANT, TEAM_ID)[1] == [EXAMPLE["payload"]]
 
 
-def corpus_database(changes=None):
+def corpus_database(changes=None, corpus=CORPUS):
     """A instância do corpus, com o que um caso muda nela."""
-    base, changes = CORPUS["instance"], changes or {}
+    base, changes = corpus["instance"], changes or {}
     assert set(changes) <= {"requests", "decisions", "memories", "members"}
     database = team_database()
     database.put_catalog(base["catalog"])
-    database.now = CORPUS["now"]
+    database.now = corpus["now"]
     # O vínculo que um caso muda vem depois do que já existe, e vale o último.
     members = base["members"] + changes.get("members", [])
     for member in members:
@@ -716,17 +725,19 @@ def test_corpus_is_the_same_as_in_the_ork():
     }
 
 
-def assert_corpus_case(case):
+def assert_corpus_case(case, corpus=CORPUS):
     """A resposta do corpus, e na instância só a mudança que ele diz."""
-    database, request = corpus_database(), case["request"]
+    database, request = corpus_database(corpus=corpus), case["request"]
+    # Sem `person_id` no pedido, a conexão é a do autor dos exemplos.
+    login = login_of(request.get("person_id", PERSON))
     if case["response"]["state"] == "refused":
         with pytest.raises(ValueError) as caught:
-            send(database, request)
+            send(database, request, login)
         answer = operation_line("refused", error=str(caught.value))
     else:
-        answer = operation_line("ok", **send(database, request))
+        answer = operation_line("ok", **send(database, request, login))
     assert json.loads(answer) == case["response"], case["name"]
-    assert vars(database) == vars(corpus_database(case["changes"])), case["name"]
+    assert vars(database) == vars(corpus_database(case["changes"], corpus)), case["name"]
 
 
 @pytest.mark.parametrize("case", CORPUS["cases"], ids=lambda case: case["name"])
@@ -1134,7 +1145,7 @@ ALLOWED = {
 
 def test_other_profiles_are_refused(review):
     # As operações da revisão são as do contrato. `review.read` está no fim, com outro motivo.
-    assert {*ALLOWED, "review.read"} == set(OPERATIONS[3:])
+    assert {*ALLOWED, "review.read"} == set(REVIEW_OPERATIONS)
     waiting = review.submit("builder")
 
     def asked(operation, name, **changes):
@@ -1365,9 +1376,9 @@ def test_instance_without_review_keeps_the_other_operations(review, monkeypatch)
         "memory.write": review.write("leadership"),
         "profile.change": review.change("leadership", "builder", "reader"),
     }
-    assert tuple(requests) == OPERATIONS
+    assert tuple(requests) == (*OPERATIONS[:3], *REVIEW_OPERATIONS)
     database.has_review = False
-    for operation in OPERATIONS[3:]:
+    for operation in REVIEW_OPERATIONS:
         review.refuses("memory.instance.undeclared", requests[operation])
 
     # As três da F3 e da F4 respondem, e nem perguntam pela revisão (D8).

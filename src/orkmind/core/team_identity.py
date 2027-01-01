@@ -3,9 +3,10 @@
 Who sends a memory to the Team instance, and from which machine: the declaration signed by the
 machine, the registration made by the operator and the identified request. The reference is
 `docs/referencia/contratos/identidade-do-time-rm121.md` of orkastery, completed by
-`catalogo-do-time-rm121.md` for `catalog.read` and by `revisao-do-time-rm121.md` for the six
-operations of the review (F5). The corpora `team-identity-v1.json` and
-`team-catalog-v1.json`, in `tests/fixtures`, are shared byte for byte with the `ork`.
+`catalogo-do-time-rm121.md` for `catalog.read`, by `revisao-do-time-rm121.md` for the six
+operations of the review (F5) and by `leitura-do-time-rm121.md` for `memory.list` (F6a). The
+corpora `team-identity-v1.json` and `team-catalog-v1.json`, in `tests/fixtures`, are shared byte
+for byte with the `ork`.
 """
 
 from __future__ import annotations
@@ -73,6 +74,7 @@ OPERATIONS = (
     "review.refuse",
     "memory.write",
     "profile.change",
+    "memory.list",
 )
 
 MAX_INPUT_BYTES = 262_144
@@ -99,6 +101,12 @@ def _not_blank(reason: str) -> str:
     if not reason.strip():
         raise ValueError("reason with only spaces")
     return reason
+
+
+def _no_repeats(values: list[str]) -> list[str]:
+    if len(set(values)) != len(values):
+        raise ValueError("repeated value")
+    return values
 
 
 Forge = Literal["github", "gitlab"]
@@ -233,6 +241,14 @@ class NewProfile(Closed):
     profile: Literal["reader", "builder", "maintainer", "architect", "leadership"]
 
 
+class ListedImportances(Closed):
+    importance: Annotated[
+        list[Literal["low", "medium", "important", "mandatory"]],
+        Field(min_length=1, max_length=4, json_schema_extra={"uniqueItems": True}),
+        AfterValidator(_no_repeats),
+    ]
+
+
 class ReviewList(_Request):
     operation: Literal["review.list"]
     payload: ListScope
@@ -264,6 +280,11 @@ class ProfileChange(_Request):
     payload: NewProfile
 
 
+class MemoryList(_Request):
+    operation: Literal["memory.list"]
+    payload: ListedImportances
+
+
 AnyRequest = Union[
     IdentityCheck,
     MemorySubmit,
@@ -274,6 +295,7 @@ AnyRequest = Union[
     ReviewRefuse,
     MemoryWrite,
     ProfileChange,
+    MemoryList,
 ]
 
 MACHINE_ADAPTER: TypeAdapter[Any] = TypeAdapter(Machine)

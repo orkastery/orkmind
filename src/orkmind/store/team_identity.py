@@ -1,4 +1,4 @@
-"""RM-121 F3 and F5 (orkastery): signed requests, their review and the machines in PostgreSQL.
+"""RM-121 F3 to F6a (orkastery): signed requests, their review and the machines in PostgreSQL.
 
 `PostgresRequestInstance` is the instance seen by the login of who sends, and
 `PostgresMachineRegistry` by who operates it. The rules and their order are in
@@ -21,6 +21,7 @@ from psycopg.types.json import Jsonb
 from orkmind.core.company_brain import digest
 from orkmind.core.team_identity_access import (
     MAX_LISTED,
+    ApprovedMemory,
     Decision,
     MachineOwner,
     MemoryRequest,
@@ -41,6 +42,16 @@ _SCOPES = {
 def _utc(column: str) -> str:
     """The date in the form of the contract, by the clock of the database."""
     return f"""to_char({column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')"""
+
+
+# The decision as it is answered, from the columns of its table.
+_DECISION = (
+    f"jsonb_build_object('person_id', person_id, 'decided_at', {_utc('decided_at')},"
+    " 'reason', reason, 'evidence', evidence)"
+)
+# The order of `memory.list`. The contract compares the dates by the second, as they are answered.
+# Only requests stored with the same hash get to the last column.
+_NEWEST_APPROVAL = "date_trunc('second', decided_at) DESC, request_hash COLLATE \"C\", request_id"
 
 
 class _IdentityInstance(PostgresInstance):
@@ -77,7 +88,7 @@ class _IdentityInstance(PostgresInstance):
 
 
 class PostgresRequestInstance(_IdentityInstance, PostgresTeamInstance):
-    """The Team instance for `handle_request`: `RequestInstance` and `ReviewInstance`."""
+    """The Team instance for `handle_request`: `ListInstance` and what it extends."""
 
     def declaration(self) -> InstanceDeclaration | None:
         try:
@@ -217,9 +228,7 @@ class PostgresRequestInstance(_IdentityInstance, PostgresTeamInstance):
             f"'request_hash', request_hash, 'received_at', {_utc('received_at')},"
             " 'status', coalesce(status, 'pending'),"
             " 'request', request #- %(omitted)s::text[],"
-            " 'decision', CASE WHEN status IS NOT NULL THEN jsonb_build_object("
-            f"'person_id', person_id, 'decided_at', {_utc('decided_at')},"
-            " 'reason', reason, 'evidence', evidence) END)"
+            f" 'decision', CASE WHEN status IS NOT NULL THEN {_DECISION} END)"
             f" FROM found ORDER BY received_at {direction}, request_id {direction}"
             " LIMIT %(limit)s::integer) AS requests",
             params,
@@ -265,6 +274,65 @@ class PostgresRequestInstance(_IdentityInstance, PostgresTeamInstance):
             {"team": team_id, "person": person_id, "profile": profile},
         )
         return row is not None and row["changed"] is True
+
+    def has_list(self) -> bool:
+        # The reading has no table. Looking for a function needs no privilege either, so every
+        # login gets the same answer. An Organization instance never has the reading, and `declare`
+        # would not give it: only a Team instance can be outdated.
+        outdated = self._one(
+            "SELECT 1 WHERE to_regclass('team_memory_members') IS NOT NULL"
+            " AND to_regprocedure('team_memory_lists_request(uuid)') IS NULL"
+        )
+        return outdated is None
+
+    def list_approved_memories(
+        self, person_id: str, tenant_id: str, team_id: str, importance: list[str]
+    ) -> tuple[int, list[ApprovedMemory]]:
+        # The policies let some people read more requests, so the query itself says what enters.
+        # One statement, so the total, the memories, their decisions and keys and the membership
+        # that lets the person read them are of the same moment.
+        #
+        # As in `team_memory_lists_request`, the memory is found by the primary key alone and
+        # OFFSET 0 keeps the other conditions out of the search. Without statistics, PostgreSQL
+        # would compare each request with every memory of the team. Each key is read once: the
+        # policy that shows it may go through all the requests of the machine.
+        row = self._one(
+            "WITH approved AS (SELECT DISTINCT ON (stored.id) r.request_id, r.request_hash,"
+            " r.received_at, r.request, r.machine_id,"
+            " d.status, d.person_id, d.decided_at, d.reason, d.evidence"
+            " FROM team_memory_requests r JOIN team_memory_decisions d USING (request_id)"
+            " CROSS JOIN LATERAL (SELECT s.id, s.team_id, s.record FROM team_memory_records s"
+            " WHERE s.tenant_id = r.tenant_id AND s.id = r.request #>> '{payload,id}'"
+            " OFFSET 0) AS stored"
+            " WHERE r.tenant_id = %(tenant)s AND r.team_id = %(team)s"
+            " AND r.request ->> 'operation' IN ('memory.submit', 'memory.write')"
+            " AND r.request #>> '{payload,importance}' = ANY(%(importance)s::text[])"
+            " AND d.status = 'approved'"
+            " AND stored.team_id = r.team_id AND stored.record = r.request -> 'payload'"
+            f" ORDER BY stored.id, {_NEWEST_APPROVAL}),"
+            f" listed AS (SELECT * FROM approved ORDER BY {_NEWEST_APPROVAL} LIMIT %(limit)s),"
+            " keys AS MATERIALIZED (SELECT machine_id, (SELECT k.declaration ->> 'public_key'"
+            " FROM team_memory_machines k WHERE k.machine_id = signers.machine_id) AS public_key"
+            " FROM (SELECT DISTINCT machine_id FROM listed) AS signers)"
+            " SELECT EXISTS (SELECT 1 FROM team_memory_members WHERE active"
+            " AND person_id = %(person)s AND team_id = %(team)s) AS reads,"
+            " (SELECT count(*) FROM approved) AS total,"
+            " ARRAY(SELECT jsonb_build_object("
+            f"'request_hash', request_hash, 'received_at', {_utc('received_at')},"
+            f" 'status', status, 'request', request, 'decision', {_DECISION},"
+            " 'public_key', public_key)"
+            f" FROM listed JOIN keys USING (machine_id) ORDER BY {_NEWEST_APPROVAL}) AS memories",
+            {
+                "person": person_id,
+                "tenant": tenant_id,
+                "team": team_id,
+                "importance": importance,
+                "limit": MAX_LISTED,
+            },
+        )
+        if row is None or not row["reads"]:
+            raise ValueError("memory.access.forbidden")
+        return row["total"], [ApprovedMemory(**memory) for memory in row["memories"]]
 
 
 class PostgresMachineRegistry(_IdentityInstance):

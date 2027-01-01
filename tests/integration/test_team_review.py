@@ -153,7 +153,8 @@ class ReviewDatabase(IdentityDatabase):
 class OperationsWithoutReview(TeamOperations):
     """O `declare` numa base nova e o cadastro da versão que tem a F3 e a F4, sem a revisão."""
 
-    scripts = TeamOperations.scripts[:-1]
+    # Para antes do SQL da revisão, que não é o último.
+    scripts = TeamOperations.scripts[: TeamOperations.scripts.index("team_memory_review_v1.sql")]
 
     def _has_review(self):
         """Essa versão não a procura, e não dá as permissões dela mesmo quando existe."""
