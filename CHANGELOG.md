@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-01
+
+Esta versão entrega as memórias aprovadas a qualquer membro do time, pela operação `memory.list` do comando
+`orkmind team-memory request`. Para usá-la numa instância do Time já declarada, inclusive pela 0.7.0, atualize o
+pacote e rode `orkmind team-memory declare --instance team` com o login de operação. Os dados guardados ficam como
+estão. Depois do `declare`, todo membro do time também lê, por conexão direta, o pedido inteiro de cada memória
+aprovada que vale. Os passos estão em `docs/team-memory.md`. A leitura pelas tools do MCP e a instância da
+Organização não mudam.
+
 ### Changed
 
 - **Toda instância do Time já declarada precisa de um novo `declare` para responder a `memory.list`.** Vale
